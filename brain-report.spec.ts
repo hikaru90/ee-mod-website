@@ -20,7 +20,7 @@ describe('website → brain reports', () => {
 
     const live = await store.setVisibility('about', 'public')
     const upsert = sent.at(-1)!
-    // The intake's own validator accepts it: modules/website-brain-report.spec.ts (the validator is the core's).
+    // The intake's own validator accepts it: brain-report-intake.spec.ts (the SDK brain-intake validator).
     expect(upsert).toMatchObject({
       op: 'upsert',
       item: { sourceModule: 'website', sourceKind: 'page', sourceId: live.id, ownerUserId: null, audience: { kind: 'company' }, title: 'About', text: 'We build.', ref: '/s/about' },
