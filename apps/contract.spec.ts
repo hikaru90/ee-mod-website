@@ -1,3 +1,4 @@
+import type { EeAppContract } from 'eigen-sdk/official'
 import { describe, expect, it } from 'vitest'
 import { AppUserError, CatalogGapUserError, contractFromForm, resolveContract } from './contract'
 
@@ -10,12 +11,15 @@ const form = {
   start: 'node index.js',
   health: '/',
 }
-const repoContract = {
+const repoContract: EeAppContract = {
   runtime: 'node',
   node: '22',
   build: [],
   start: ['node', 'server.js'],
+  preStart: [],
   health: '/up',
+  services: [],
+  capabilities: [],
 }
 
 describe('contractFromForm', () => {

@@ -258,7 +258,7 @@ export class FakeEe implements AppsEe {
       reconcileError: this.failHealth ? 'reconcile finished with errors: <raw>' : null,
     }
   }
-  async addDomain(i: Parameters<AppsEe['addDomain']>[0]) {
+  async addDomain(i: Parameters<AppsEe['addDomain']>[0]): ReturnType<AppsEe['addDomain']> {
     this.calls.push({ verb: 'addDomain', input: i })
     // ee moves an existing host and names what it showed before (ee/src/domains.ts setDomain).
     const previous = this.routes.find((r) => r.host === i.host)?.workload ?? null

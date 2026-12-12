@@ -372,7 +372,7 @@ describe('website.app_deploy builds the right ee calls', () => {
       name: 'shop',
       kind: 'web',
       contract: form,
-    }).catch((e) => e)
+    }).catch((e) => e) as Error & { code?: string }
     expect(err).toBeInstanceOf(Error)
     // ee's own recorded cause and the failing stage, never a pointer to "the deploy history".
     expect(err.message).toBe(`shop failed while waiting for its health check: ${FAKE_CRASH}.`)
@@ -1103,7 +1103,7 @@ describe('website.app_suggest_contract: the AI reads the repo through ee', () =>
     // The kernel refuses a member by the descriptor's roles (its own specs); the handler refuses the agent (D11).
     expect(tool('website.app_suggest_contract').permission.roles).toEqual(['admin'])
     const input = { name: 'shop', repo: 'kindred/shop', branch: 'main' }
-    const err = await run('website.app_suggest_contract', input, agent).catch((e) => e)
+    const err = await run('website.app_suggest_contract', input, agent).catch((e) => e) as Error & { code?: string }
     expect(err).toBeInstanceOf(KernelError)
     expect(err.code).toBe('permission_denied')
     expect(ee.calls).toEqual([])
@@ -1210,14 +1210,14 @@ describe('deploy progress and "Ask AI what went wrong"', () => {
     const err = await run('website.app_diagnose', {
       name: 'shop',
       deployId: ee.deployRecords[0]!.id,
-    }).catch((e) => e)
+    }).catch((e) => e) as Error & { code?: string }
     expect(err.name).toBe('AppUserError')
     expect(err.message).toMatch(/expected shape/)
     const { ee: ee2, run: run2 } = await failedDeploy(async () => answer('not json'))
     const err2 = await run2('website.app_diagnose', {
       name: 'shop',
       deployId: ee2.deployRecords[0]!.id,
-    }).catch((e) => e)
+    }).catch((e) => e) as Error & { code?: string }
     expect(err2.message).toMatch(/couldn't be read/)
   })
 

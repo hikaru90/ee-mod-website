@@ -26,13 +26,13 @@ function spyCreateContact(store: InMemoryWebsiteStore): {
   captured: CreateContactInput[]
 } {
   const captured: CreateContactInput[] = []
-  const wrapped: WebsiteStore = {
-    ...store,
-    createContact: async (input) => {
+  // Object.create keeps the store's prototype methods (a spread of a class instance drops them).
+  const wrapped: WebsiteStore = Object.assign(Object.create(store) as WebsiteStore, {
+    createContact: async (input: CreateContactInput) => {
       captured.push(input)
       return store.createContact(input)
     },
-  }
+  })
   return { store: wrapped, captured }
 }
 

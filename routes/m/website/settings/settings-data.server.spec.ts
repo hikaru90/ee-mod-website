@@ -13,6 +13,7 @@ const ee: EeStatus = {
   appliedRev: 'a',
   desiredRev: 'a',
   lastReconcileError: null,
+  hostedAddress: null,
   settings: {
     consoleHost: 'one.eigenenterprise.app',
     publicHost: 'kindred.digital',

@@ -136,7 +136,7 @@ describe('liveAudienceChat', () => {
   it('goes through the LLM gateway (ctx.llm) on the company provider (never a direct provider call)', async () => {
     const chat = vi.fn().mockResolvedValue(answer({ audience: 'public_website', reason: 'ok' }))
     const onCompanyProvider = vi.fn(<T,>(fn: () => Promise<T>) => fn())
-    bindWebsiteTestHost({ llm: { chat, onCompanyProvider } })
+    bindWebsiteTestHost({ llm: { chat, onCompanyProvider: onCompanyProvider as <T>(fn: () => Promise<T>) => Promise<T> } })
     const input = {
       userId: 'u1',
       messages: buildAudienceMessages(pitchDeck),

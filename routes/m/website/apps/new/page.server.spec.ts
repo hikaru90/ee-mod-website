@@ -129,7 +129,6 @@ beforeEach(async () => {
     branch: 'main',
     repoId: 42,
     authKind: 'public',
-    host: 'site.ee.localhost',
     autoDeploy: false,
     createdBy: 'human:u1',
   })
@@ -412,7 +411,7 @@ describe('/m/website/apps/new: deploy', () => {
       'addDomain',
     ])
 
-    const data = (await load(event())) as { repos: Array<Record<string, unknown>> }
+    const data = (await load(event())) as { repos: Array<Record<string, unknown>>; takenNames: string[] }
     expect(data.repos.find((r) => r.fullName === 'kindred/site')).toMatchObject({
       used: true,
       usedBy: expect.stringMatching(/^(site|shop)$/),

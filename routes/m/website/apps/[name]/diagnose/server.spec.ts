@@ -98,7 +98,7 @@ describe('POST /m/website/apps/[name]/diagnose', () => {
 
     const res = await call(name, { deployId })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ...holder.llmAnswer, contractSource: 'form' })
+    expect(await res.json()).toEqual({ ...(holder.llmAnswer as object), contractSource: 'form' })
     expect(holder.llmCalls).toHaveLength(1)
   })
 
