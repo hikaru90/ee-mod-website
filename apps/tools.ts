@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  githubAppOf,
   isViaBrain,
   principalRef,
   toolError,
@@ -12,7 +11,6 @@ import {
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { hostnameSchema } from 'eigen-sdk/official/hostname'
-import { websiteContext } from '../context'
 import {
   liveEe,
   liveEeFailureOf,
@@ -27,7 +25,6 @@ import {
   type ConnectedRepo,
   type ConnectedRepoStore,
 } from '../github/repos-store'
-import { defaultGitHubStore } from '../github/store'
 import { WEBSITE_MODULE_ID } from '../manifest'
 import { siteOrigin } from '../site-info'
 import {
@@ -43,6 +40,7 @@ import { failedStageOf, failureSentence, sentence } from './deploy-jobs'
 import { diagnoseDeploy, gatewayDiagnoseLlm, type DiagnoseLlm, type Diagnosis } from './diagnose'
 import { fetchInputFor, mirrorName } from './fetch-auth'
 import { appHost } from './host'
+import { liveMintToken } from './mint-token'
 import { dbAppMailKeys, MAIL_KEY_ENV, type AppMailKeys } from './mail-keys'
 import { defaultServiceStore, type Service, type ServiceKind, type ServiceStore } from './store'
 import { suggestContract, type ContractSuggestion, type SuggestChatFn } from './suggest'
@@ -308,7 +306,7 @@ export type DeployResult = {
 }
 
 /** Human, or the agent past the approval gate (APP_AGENT_GATED_TOOLS). Never a service. */
-function deployer(ctx: ToolContext, tool: string): string {
+export function deployer(ctx: ToolContext, tool: string): string {
   // The brain acting for a person: that person, via the brain (CB3).
   if (isViaBrain(ctx.principal)) return principalRef(ctx.principal)
   if (ctx.principal.kind === 'human') return `human:${ctx.principal.id}`
@@ -376,18 +374,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
   const failureOf = deps.eeFailureOf ?? liveEeFailureOf
   const requireHuman = deps.requireHuman ?? liveRequireHuman
   const viaEe = <T,>(what: string, call: () => Promise<T>): Promise<T> => viaEeWith(failureOf, what, call)
-  const mintToken =
-    deps.mintToken ??
-    (async (installationId: number) => {
-      const github = defaultGitHubStore()
-      const conn = await github.connection()
-      if (!conn)
-        throw new AppUserError(
-          'GitHub is not connected any more — reconnect it under Website → GitHub.',
-        )
-      const creds = await github.credentials()
-      return githubAppOf(websiteContext()).api().installationToken(conn.appId, creds.privateKeyPem, installationId)
-    })
+  const mintToken = deps.mintToken ?? liveMintToken
 
   async function connectedRepo(fullName: string, branch: string): Promise<ConnectedRepo> {
     const found = (await repos.list()).find(

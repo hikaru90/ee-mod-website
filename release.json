@@ -1,7 +1,7 @@
 {
   "id": "website",
-  "version": "1.0.0",
-  "coreApi": "^1.0.0",
+  "version": "1.1.0",
+  "coreApi": "^1.1.0",
   "mounts": [
     { "prefix": "/m/website", "kind": "page" },
     { "prefix": "/m/website", "kind": "api" },
