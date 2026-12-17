@@ -157,9 +157,9 @@
   const errorOf = (d: ActionPayload): ShownError | null => shownErrorOf(d)
   const linkOf = (d: ActionPayload): { href: string; label: string } | null => {
     if (!d.link || typeof d.link !== 'object') return null
-    const l = d.link as { href?: unknown; label?: unknown }
-    return typeof l.href === 'string' && typeof l.label === 'string'
-      ? { href: l.href, label: l.label }
+    const l = d.link as { href?: unknown; repo?: unknown }
+    return typeof l.href === 'string' && typeof l.repo === 'string'
+      ? { href: l.href, label: m.website_repo_deploy_keys_link({ repo: l.repo }) }
       : null
   }
 
@@ -799,7 +799,7 @@
             id="repo-link"
             name="repo"
             bind:value={repoUrl}
-            placeholder="https://github.com/owner/repo"
+            placeholder={m.website_repo_link_placeholder()}
             autocomplete="off"
             required
             class="mt-1"

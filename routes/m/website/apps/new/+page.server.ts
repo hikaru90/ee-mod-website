@@ -175,7 +175,7 @@ function pendingKey(f: FormData): DeployKeyPending {
 
 const keysPage = (repo: string) => ({
   href: `https://github.com/${repo}/settings/keys`,
-  label: `Deploy keys of ${repo} on GitHub`,
+  repo,
 })
 
 export const actions = {

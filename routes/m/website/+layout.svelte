@@ -5,7 +5,6 @@
   import Plus from '@lucide/svelte/icons/plus'
   import AddAppDialog from '../../../components/add-app-dialog.svelte'
   import { m } from '../../../ui/m'
-  import { shell } from '../../../published/shell'
   import { currentWebsiteTab, WEBSITE_TABS } from './tabs'
 
   /** The Website module page: one header with status, Apps · Site · Settings below it. */
@@ -29,7 +28,7 @@
     tabTestId={(id) => `website-tab-${id}`}
   >
     {#snippet info()}
-      <p>{shell.blurb}</p>
+      <p>{m.website_info_blurb()}</p>
     {/snippet}
     {#snippet actions()}
       {#if page.url.pathname === '/m/website'}

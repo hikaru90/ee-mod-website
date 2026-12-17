@@ -4,6 +4,7 @@
   import type { actions, load } from './+page.server'
   import WaterFlow from '../../../components/hero/water-flow.svelte'
   import { renderWebsiteMarkdown } from '../../../markdown'
+  import { m } from '../../../ui/m'
 
   let { data, form }: PageProps<typeof load, typeof actions> = $props()
 
@@ -22,7 +23,7 @@
 <article class="website-page">
   <div class="website-backdrop" aria-hidden="true"></div>
   {#if data.draft}
-    <p class="website-draft-banner" role="status">Draft — only you can see this</p>
+    <p class="website-draft-banner" role="status">{m.website_public_draft_note()}</p>
   {/if}
   <h1 style:color={data.brand.h1Color}>{data.title}</h1>
   <header class="website-hero">
@@ -41,17 +42,17 @@
     {@html bodyHtml}
   </div>
   <footer>
-    <time datetime={data.updatedAt}>Updated {updatedOn}</time>
+    <time datetime={data.updatedAt}>{m.website_public_updated({ date: updatedOn })}</time>
     {#if data.canDelete}
       <div class="website-owner-actions" data-testid="page-delete">
         {#if confirmingDelete}
           <form method="POST" action="?/deletePage">
-            <span>Delete “{data.title}” for good? It cannot be restored.</span>
-            <button type="submit" class="danger">Delete for good</button>
-            <button type="button" onclick={() => (confirmingDelete = false)}>Keep it</button>
+            <span>{m.website_public_delete_confirm({ title: data.title })}</span>
+            <button type="submit" class="danger">{m.website_public_delete_for_good()}</button>
+            <button type="button" onclick={() => (confirmingDelete = false)}>{m.website_keep_it()}</button>
           </form>
         {:else}
-          <button type="button" onclick={() => (confirmingDelete = true)}>Delete page</button>
+          <button type="button" onclick={() => (confirmingDelete = true)}>{m.website_public_delete_page()}</button>
         {/if}
         {#if form?.error}
           <ErrorNotice

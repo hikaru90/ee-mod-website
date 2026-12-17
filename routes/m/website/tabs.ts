@@ -3,12 +3,34 @@
  * WEBSITE_TABS and currentAreaTab rule (src/lib/shell/area-nav.ts), owned by the module now that its
  * page is on the SDK.
  */
+import { m } from '../../../ui/m'
+
 export type WebsiteTab = { id: string; label: string; href: '/m/website' | '/m/website/site' | '/m/website/settings'; match?: readonly string[] }
 
 export const WEBSITE_TABS: readonly WebsiteTab[] = [
-  { id: 'apps', label: 'Apps', href: '/m/website', match: ['/m/website/apps'] },
-  { id: 'site', label: 'Site', href: '/m/website/site' },
-  { id: 'settings', label: 'Settings', href: '/m/website/settings' },
+  // Labels are getters: read at render, so they follow the UI language.
+  {
+    id: 'apps',
+    get label() {
+      return m.website_tab_apps()
+    },
+    href: '/m/website',
+    match: ['/m/website/apps'],
+  },
+  {
+    id: 'site',
+    get label() {
+      return m.website_tab_site()
+    },
+    href: '/m/website/site',
+  },
+  {
+    id: 'settings',
+    get label() {
+      return m.website_tab_settings()
+    },
+    href: '/m/website/settings',
+  },
 ]
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
