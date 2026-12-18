@@ -3,12 +3,14 @@ import {
   authOf,
   companySiteOf,
   toolError,
+  toolLocale,
   type FoundingAnswers as FoundingInterviewAnswers,
   type FoundingResult as FoundingRecordResult,
   type ToolContext,
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { websiteContext } from './context'
+import { websiteMessages as m } from './messages'
 import { WEBSITE_MODULE_ID } from './manifest'
 
 /**
@@ -76,11 +78,11 @@ export function createWebsiteFoundingTools(opts: { port?: () => Promise<Founding
       handler: async (ctx, raw) => {
         const i = input.parse(raw)
         if (ctx.principal.kind !== 'human') {
-          throw toolError('no_person', 'The founding interview is a person’s (the owner or an admin); this call runs as no person.')
+          throw toolError('no_person', m.t('website_err_found_no_person', await toolLocale(ctx)))
         }
         const p = await port()
         if (!(await p.isAdmin(ctx.principal.id))) {
-          throw toolError('permission_denied', 'Only the owner or an admin founds the company website.')
+          throw toolError('permission_denied', m.t('website_err_found_admin', await toolLocale(ctx)))
         }
         return p.found(ctx.principal, { tone: i.tone, companyName: i.company_name, positioning: i.positioning })
       },
@@ -97,11 +99,11 @@ export function createWebsiteFoundingTools(opts: { port?: () => Promise<Founding
       handler: async (ctx, raw) => {
         skipInput.parse(raw)
         if (ctx.principal.kind !== 'human') {
-          throw toolError('no_person', 'Skipping the website step is a person’s (the owner or an admin); this call runs as no person.')
+          throw toolError('no_person', m.t('website_err_skip_no_person', await toolLocale(ctx)))
         }
         const p = await port()
         if (!(await p.isAdmin(ctx.principal.id))) {
-          throw toolError('permission_denied', 'Only the owner or an admin skips the website step.')
+          throw toolError('permission_denied', m.t('website_err_skip_admin', await toolLocale(ctx)))
         }
         await p.skip(ctx.principal.id)
         return { skipped: true }

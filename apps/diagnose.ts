@@ -8,6 +8,7 @@ import {
 } from 'eigen-sdk/official'
 import { websiteContext } from '../context'
 import { AppUserError, contractFormSchema } from './contract'
+import { text } from '../text'
 
 /**
  * "Ask AI what went wrong" (code ↔ harness ↔ user): a failed deploy goes to
@@ -133,20 +134,17 @@ export async function diagnoseDeploy(
       maxTokens: 4000,
     })
   } catch (err) {
-    throw new AppUserError(
-      "The AI couldn't be reached to look at this deploy. Check the AI provider under Settings, then ask again.",
-      { cause: err },
-    )
+    throw new AppUserError(text('website_err_diagnose_unreachable'), { cause: err })
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(stripMarkdownJsonFences(extractChatContent(response)))
   } catch (err) {
-    throw new AppUserError("The AI's answer couldn't be read. Ask again.", { cause: err })
+    throw new AppUserError(text('website_err_diagnose_unreadable'), { cause: err })
   }
   const checked = diagnosisSchema.safeParse(parsed)
   if (!checked.success) {
-    throw new AppUserError("The AI's answer didn't have the expected shape. Ask again.", {
+    throw new AppUserError(text('website_err_diagnose_shape'), {
       cause: checked.error,
     })
   }

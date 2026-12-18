@@ -116,7 +116,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
     const chat = chatReturning(goodAnswer)
     const out = await suggestContract(
       { ee, chat },
-      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV },
+      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' },
     )
     expect(out).toEqual({
       fields: {
@@ -157,7 +157,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
     })
     const out = await suggestContract(
       { ee, chat },
-      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV },
+      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' },
     )
     expect(out.fields.runtime).toBeNull()
     expect(out.catalogGap).toMatch(/python@3\.12/)
@@ -170,7 +170,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
     const chat = chatReturning({ ...goodAnswer, build: 'npm run build && npm prune' })
     const out = await suggestContract(
       { ee, chat },
-      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV },
+      { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' },
     )
     expect(out.fields.build).toBe('npm run build && npm prune')
     expect(out.warnings.join(' ')).toMatch(/not through a shell/)
@@ -182,7 +182,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
       await expect(
         suggestContract(
           { ee, chat: chatReturning(bad) },
-          { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV },
+          { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' },
         ),
       ).rejects.toThrow(/couldn't read the repo well enough/)
     }
@@ -190,7 +190,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
 
   it('leaves the model room for a full answer (reasons and warnings run long)', async () => {
     const chat = chatReturning(goodAnswer)
-    await suggestContract({ ee: eeWithRepo({ 'package.json': '{}' }), chat }, { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV })
+    await suggestContract({ ee: eeWithRepo({ 'package.json': '{}' }), chat }, { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' })
     expect((chat.calls[0] as { maxTokens: number }).maxTokens).toBeGreaterThanOrEqual(4000)
   })
 
@@ -199,7 +199,7 @@ describe('suggestContract: one gateway call, validated against the catalog', () 
       choices: [{ finish_reason: 'length', message: { content: '{"runtime":"node@22","reasons":["README says' } }],
     })
     await expect(
-      suggestContract({ ee: eeWithRepo({ 'package.json': '{}' }), chat: cut }, { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV }),
+      suggestContract({ ee: eeWithRepo({ 'package.json': '{}' }), chat: cut }, { userId: 'u1', mirror: 'gh-shop', rev: FAKE_REV, locale: 'en' }),
     ).rejects.toThrow(/answer was cut off/)
   })
 })

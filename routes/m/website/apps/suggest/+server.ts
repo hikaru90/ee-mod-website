@@ -2,7 +2,9 @@ import type { ContractSuggestion } from '../../../../../apps/suggest'
 import { json } from '@sveltejs/kit'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { requireAdmin } from '../../../../../page-auth'
-import { pageHost, pageRefusal as refusalReport, toolErrorCode } from 'eigen-sdk/official'
+import { pageHost, pageRefusal as refusalReport, readerLocale, toolErrorCode, type Locale } from 'eigen-sdk/official'
+import { websiteMessages as m } from '../../../../../messages'
+import { localizeError } from '../../../../../text'
 import { ownerRun } from '../../../../../live'
 import { logAppFailure } from '../../../../../apps/app-errors'
 import { AppUserError } from '../../../../../apps/contract'
@@ -13,25 +15,24 @@ import { AppUserError } from '../../../../../apps/contract'
  * the signed-in owner. Failures come back as one plain sentence.
  */
 
-const FALLBACK_MESSAGE =
-  "The AI couldn't fill this in right now. Try again, or fill the form in yourself."
-
-function plainSuggestMessage(err: unknown): string {
+function plainSuggestMessage(err: unknown, locale: Locale): string {
+  localizeError(err, locale)
   if (err instanceof AppUserError) return err.message
   const code = toolErrorCode(err)
-  if (code === 'permission_denied') return 'Only an admin can do this.'
-  if (code === 'invalid_input') return 'Pick the repo and a valid app name first.'
-  return FALLBACK_MESSAGE
+  if (code === 'permission_denied') return m.t('website_err_admin_only', locale)
+  if (code === 'invalid_input') return m.t('website_err_suggest_invalid', locale)
+  return m.t('website_build_ai_failed', locale)
 }
 
 export const POST: RequestHandler = async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+  const locale = await readerLocale(event)
   let input: unknown
   try {
     input = await event.request.json()
   } catch {
     return json(
-      refusalReport('Pick the repo and a valid app name first.', {
+      refusalReport(m.t('website_err_suggest_invalid', locale), {
         attempted: 'Letting the AI fill in the build form',
         cause: 'The request body was not JSON.',
         nextSteps: [
@@ -55,7 +56,7 @@ export const POST: RequestHandler = async (event) => {
         attempted: 'Letting the AI fill in the build form',
         tool: 'website.app_suggest_contract',
         input,
-        plain: plainSuggestMessage,
+        plain: (e) => plainSuggestMessage(e, locale),
       }),
       { status: 400 },
     )

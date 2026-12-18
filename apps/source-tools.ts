@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   directoryOf,
   SOURCE_PROBLEM,
+  toolLocale,
   toolRefusal,
   type EeFailure,
   type ModuleEe,
@@ -18,7 +19,12 @@ import {
 import { defaultGitHubStore } from '../github/store'
 import { liveEe, liveEeFailureOf, type EeFailureOf } from '../live'
 import { WEBSITE_MODULE_ID } from '../manifest'
+import { keyed, renderText, text, type Text } from '../text'
 import { AppUserError } from './contract'
+
+/** A refusal whose sentence is a catalog text (translated for the caller by the tool wrapper). */
+const refusal = (code: Parameters<typeof toolRefusal>[0], t: Text, details?: Record<string, unknown>): Error =>
+  keyed(toolRefusal(code, '', details), t)
 import { fetchInputFor, mirrorName, type FetchInput } from './fetch-auth'
 import { liveMintToken } from './mint-token'
 import { defaultServiceStore, type ServiceStore } from './store'
@@ -112,8 +118,7 @@ export type SourceReadResult = z.infer<typeof readOutput>
 export type SourceCommitResult = z.infer<typeof commitOutput>
 export type SourceWriteCheckResult = z.infer<typeof writeCheckOutput>
 
-export const EE_UNAVAILABLE_SOURCE =
-  "Reading and changing an app's repo needs the server's deploy agent (ee). This copy of Eigen Enterprise isn't running on a server set up with ee."
+export const EE_UNAVAILABLE_SOURCE = text('website_err_source_ee_unavailable')
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -123,7 +128,7 @@ const appPermissionsUrl = (slug: string) => `https://github.com/settings/apps/${
 const trailerSafe = (s: string) => s.replace(/[<>\r\n\0]/g, '').trim()
 
 /** Why ee may not write to the repo, in plain words, and the GitHub page that fixes it. */
-type WriteFix = { reason: string; fixUrl: string | null }
+type WriteFix = { reason: Text; fixUrl: string | null }
 
 const liveGitHubApp = async () => {
   const conn = await defaultGitHubStore().connection()
@@ -145,20 +150,17 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
   const githubApp = deps.githubApp ?? liveGitHubApp
 
   /** ee's failures: not running under ee is `not_configured`; anything else a plain sentence (original as `cause`). */
-  function eeError(what: string, err: unknown): never {
+  function eeError(what: Text, err: unknown): never {
     if (err instanceof AppUserError || (err instanceof Error && err.name === 'KernelError')) throw err
     const failure = failureOf(err)
-    if (failure?.kind === 'unavailable') throw toolRefusal('not_configured', EE_UNAVAILABLE_SOURCE)
+    if (failure?.kind === 'unavailable') throw refusal('not_configured', EE_UNAVAILABLE_SOURCE)
     if (failure?.kind === 'server') {
-      console.error(`[website/source] ee could not ${what}: ${failure.status} ${failure.message}`)
-      throw new AppUserError(
-        `The server's deploy agent could not ${what}: ${failure.message}`,
-        { cause: err },
-      )
+      console.error(`[website/source] ee could not ${renderText(what, 'en')}: ${failure.status} ${failure.message}`)
+      throw new AppUserError(text('website_err_source_ee_could_not', { what, detail: failure.message }), { cause: err })
     }
     throw err
   }
-  async function viaEe<T>(what: string, call: () => Promise<T>): Promise<T> {
+  async function viaEe<T>(what: Text, call: () => Promise<T>): Promise<T> {
     try {
       return await call()
     } catch (err) {
@@ -168,14 +170,14 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
 
   async function resolve(app: string): Promise<ConnectedRepo> {
     const service = await services.get(app)
-    if (!service) throw toolRefusal('data_not_found', `There is no app called ${app}.`, { app })
+    if (!service) throw refusal('data_not_found', text('website_err_no_app', { name: app }), { app })
     const repo = (await repos.list()).find(
       (r) => sameName(r.fullName, service.repoFullName) && r.branch === service.branch,
     )
     if (!repo)
-      throw toolRefusal(
+      throw refusal(
         'not_configured',
-        `${app} builds ${service.repoFullName} (${service.branch}), which is not connected any more. Connect it again under Website → GitHub.`,
+        text('website_err_source_repo_gone', { app, repo: service.repoFullName, branch: service.branch }),
         { app },
       )
     return repo
@@ -184,7 +186,7 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
   /** The branch head, fetched now into the mirror the deploys use, and the credential that fetched it. */
   async function head(app: string, repo: ConnectedRepo): Promise<{ remote: FetchInput; rev: string }> {
     const remote = await fetchInputFor(repo, app, mintToken)
-    const { rev } = await viaEe(`fetch ${repo.fullName} (${repo.branch}) from GitHub`, () =>
+    const { rev } = await viaEe(text('website_ee_fetch', { repo: repo.fullName, branch: repo.branch }), () =>
       ee.fetchSource(remote),
     )
     return { remote, rev }
@@ -193,19 +195,20 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
   async function writeFix(repo: ConnectedRepo): Promise<WriteFix> {
     if (repo.authKind === 'deploy_key')
       return {
-        reason: `The deploy key eigenEnterprise holds for ${repo.fullName} can only read. Turn on 'Allow write access' for the deploy key at ${keysUrl(repo.fullName)}`,
+        reason: text('website_fix_deploy_key_read_only', { repo: repo.fullName, url: keysUrl(repo.fullName) }),
         fixUrl: keysUrl(repo.fullName),
       }
     if (repo.authKind === 'github_app') {
       const app = await githubApp()
-      const where = app ? ` at ${appPermissionsUrl(app.appSlug)}` : ''
       return {
-        reason: `The GitHub App can only read ${repo.fullName}. Grant it "Contents: Read and write" in the App's settings (Permissions & events)${where}, then accept the new permission for its installation.`,
+        reason: app
+          ? text('website_fix_app_read_only_at', { repo: repo.fullName, url: appPermissionsUrl(app.appSlug) })
+          : text('website_fix_app_read_only', { repo: repo.fullName }),
         fixUrl: app ? appPermissionsUrl(app.appSlug) : null,
       }
     }
     return {
-      reason: `${repo.fullName} is connected by its public link, without a key, so eigenEnterprise can read it but not write to it. Connect it with a deploy key that has 'Allow write access' turned on (${keysUrl(repo.fullName)}).`,
+      reason: text('website_fix_public_link', { repo: repo.fullName, url: keysUrl(repo.fullName) }),
       fixUrl: keysUrl(repo.fullName),
     }
   }
@@ -218,14 +221,14 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
       const f = failureOf(err)
       if (f?.kind === 'server' && f.status === 404) return null
       if (f?.kind === 'server' && f.status === 413)
-        throw toolRefusal('invalid_input', `${path} is larger than 512 KB (${SOURCE_READ_MAX_BYTES} bytes); only text files up to that size can be read or changed here.`, {
+        throw refusal('invalid_input', text('website_err_source_too_large', { path, bytes: SOURCE_READ_MAX_BYTES }), {
           app,
           path,
           limitBytes: SOURCE_READ_MAX_BYTES,
         })
       if (f?.kind === 'server' && (f.status === 400 || f.status === 415))
-        throw toolRefusal('invalid_input', `${path} in ${repo.fullName}: ${f.message}`, { app, path })
-      return eeError(`read ${path}`, err)
+        throw refusal('invalid_input', text('website_err_source_file_problem', { path, repo: repo.fullName, detail: f.message }), { app, path })
+      return eeError(text('website_ee_read_var', { key: path }), err)
     }
   }
 
@@ -233,7 +236,7 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
   async function coAuthorOf(ctx: ToolContext): Promise<Person | null> {
     if (ctx.principal.kind !== 'human') return null
     const p = await person(ctx.principal.id)
-    if (!p) throw toolRefusal('no_person', `No member ${ctx.principal.id} to name as the commit's co-author.`)
+    if (!p) throw refusal('no_person', text('website_err_source_no_member', { id: ctx.principal.id }))
     const email = trailerSafe(p.email)
     return { name: trailerSafe(p.name) || email, email }
   }
@@ -243,28 +246,24 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
     const f: EeFailure = failureOf(err)
     if (f?.kind === 'server') {
       if (f.type === SOURCE_PROBLEM.stale || f.type === SOURCE_PROBLEM.pushRejected)
-        throw toolRefusal(
-          'data_conflict',
-          `${repo.branch} of ${repo.fullName} moved on GitHub while committing. Read the files again and redo the change.`,
-          { app },
-        )
+        throw refusal('data_conflict', text('website_err_source_moved', { branch: repo.branch, repo: repo.fullName }), { app })
       if (f.type === SOURCE_PROBLEM.syntax || f.type === SOURCE_PROBLEM.invalid)
         throw toolRefusal('invalid_input', f.message, { app })
       if (f.type === SOURCE_PROBLEM.pushDenied) {
         const fix = await writeFix(repo)
-        throw toolRefusal('not_configured', fix.reason, { app, fixUrl: fix.fixUrl })
+        throw refusal('not_configured', fix.reason, { app, fixUrl: fix.fixUrl })
       }
       if (f.type === SOURCE_PROBLEM.pushRefused) {
         const branches = `https://github.com/${repo.fullName}/settings/branches`
-        throw toolRefusal(
+        throw refusal(
           'not_configured',
-          `GitHub refused the push to ${repo.branch} of ${repo.fullName} by its own rules (for example a protected branch). Check the branch's rules at ${branches}. GitHub said: ${f.message}`,
+          text('website_err_source_push_refused', { branch: repo.branch, repo: repo.fullName, url: branches, detail: f.message }),
           { app, fixUrl: branches },
         )
       }
       if (f.status === 413) throw toolRefusal('invalid_input', f.message, { app })
     }
-    return eeError(`commit to ${repo.fullName} (${repo.branch})`, err)
+    return eeError(text('website_ee_commit', { repo: repo.fullName, branch: repo.branch }), err)
   }
 
   return [
@@ -281,7 +280,7 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
         const i = findInput.parse(input)
         const repo = await resolve(i.app)
         const { rev } = await head(i.app, repo)
-        const { files } = await viaEe(`search ${repo.fullName}`, () =>
+        const { files } = await viaEe(text('website_ee_search', { repo: repo.fullName }), () =>
           ee.grepSource({ name: mirrorName(i.app), rev, texts: i.texts }),
         )
         return { app: i.app, repo: repo.fullName, branch: repo.branch, rev, files }
@@ -302,7 +301,7 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
         const { rev } = await head(i.app, repo)
         const content = await contentAt(i.app, repo, rev, i.path)
         if (content === null)
-          throw toolRefusal('data_not_found', `${repo.fullName} has no file ${i.path} on ${repo.branch}.`, { app: i.app, path: i.path })
+          throw refusal('data_not_found', text('website_err_source_no_file', { repo: repo.fullName, path: i.path, branch: repo.branch }), { app: i.app, path: i.path })
         return { app: i.app, repo: repo.fullName, branch: repo.branch, rev, path: i.path, content, sha256: sha256(content) }
       },
     },
@@ -326,14 +325,14 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
         const i = commitInput.parse(input)
         const paths = i.changes.map((c) => c.path)
         const twice = paths.find((p, n) => paths.indexOf(p) !== n)
-        if (twice) throw toolRefusal('invalid_input', `${twice} is changed twice; give each file once.`, { app: i.app, path: twice })
+        if (twice) throw refusal('invalid_input', text('website_err_source_twice', { path: twice }), { app: i.app, path: twice })
         const files = i.changes.filter((c) => c.after !== c.before).map((c) => ({ path: c.path, content: c.after }))
         if (files.length === 0)
-          throw toolRefusal('invalid_input', 'Every change leaves its file as it is; there is nothing to commit.', { app: i.app })
+          throw refusal('invalid_input', text('website_err_source_nothing'), { app: i.app })
         const repo = await resolve(i.app)
         if (repo.authKind === 'public') {
           const fix = await writeFix(repo)
-          throw toolRefusal('not_configured', fix.reason, { app: i.app, fixUrl: fix.fixUrl })
+          throw refusal('not_configured', fix.reason, { app: i.app, fixUrl: fix.fixUrl })
         }
         const coAuthor = await coAuthorOf(ctx)
         const { remote, rev } = await head(i.app, repo)
@@ -341,17 +340,20 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
         for (const c of i.changes) {
           const current = await contentAt(i.app, repo, rev, c.path)
           if (c.before === null ? current !== null : current !== c.before)
-            throw toolRefusal(
+            throw refusal(
               'data_conflict',
-              c.before === null
-                ? `${c.path} already exists on ${repo.branch} of ${repo.fullName}; read it and change it instead.`
-                : current === null
-                  ? `${c.path} is no longer on ${repo.branch} of ${repo.fullName}; read the files again and redo the change.`
-                  : `${c.path} changed on ${repo.branch} of ${repo.fullName} since this change was made; read it again and redo the change.`,
+              text(
+                c.before === null
+                  ? 'website_err_source_exists'
+                  : current === null
+                    ? 'website_err_source_gone'
+                    : 'website_err_source_changed',
+                { path: c.path, branch: repo.branch, repo: repo.fullName },
+              ),
               { app: i.app, path: c.path, rev },
             )
         }
-        const status = await viaEe('read the server status', () => ee.status())
+        const status = await viaEe(text('website_ee_read_status'), () => ee.status())
         let commit: string
         try {
           ;({ commit } = await ee.commitSource({
@@ -384,21 +386,26 @@ export function createSourceTools(deps: SourceToolDeps = {}): ToolDescriptor[] {
       inputSchema: writeCheckInput,
       outputSchema: writeCheckOutput,
       permission: { roles: ['admin', 'agent'] },
-      handler: async (_ctx, input): Promise<SourceWriteCheckResult> => {
+      handler: async (ctx, input): Promise<SourceWriteCheckResult> => {
         const i = writeCheckInput.parse(input)
+        const locale = await toolLocale(ctx)
         const repo = await resolve(i.app)
+        const fixIn = async () => {
+          const fix = await writeFix(repo)
+          return { reason: renderText(fix.reason, locale), fixUrl: fix.fixUrl }
+        }
         const base = { app: i.app, repo: repo.fullName, branch: repo.branch }
-        if (repo.authKind === 'public') return { ...base, canWrite: false, ...(await writeFix(repo)) }
+        if (repo.authKind === 'public') return { ...base, canWrite: false, ...(await fixIn()) }
         const { remote } = await head(i.app, repo)
-        const out = await viaEe(`test a push to ${repo.fullName} (${repo.branch})`, () => ee.checkSourceWrite(remote))
+        const out = await viaEe(text('website_ee_test_push', { repo: repo.fullName, branch: repo.branch }), () => ee.checkSourceWrite(remote))
         if (out.ok) return { ...base, canWrite: true, reason: null, fixUrl: null }
-        if (out.denied) return { ...base, canWrite: false, ...(await writeFix(repo)) }
+        if (out.denied) return { ...base, canWrite: false, ...(await fixIn()) }
         return {
           ...base,
           canWrite: false,
           reason: out.message
-            ? `GitHub did not accept a test push to ${repo.branch} of ${repo.fullName}: ${out.message}`
-            : `GitHub did not accept a test push to ${repo.branch} of ${repo.fullName}.`,
+            ? renderText(text('website_err_source_test_push_detail', { branch: repo.branch, repo: repo.fullName, detail: out.message }), locale)
+            : renderText(text('website_err_source_test_push', { branch: repo.branch, repo: repo.fullName }), locale),
           fixUrl: null,
         }
       },

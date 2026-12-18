@@ -18,7 +18,7 @@ import { z } from 'zod'
  * a double that lists the box's routes with the shape and readiness rule the SDK publishes for it.
  */
 
-vi.mock('../../../../../page-auth', () => ({ requireAdmin: async (u: unknown) => u }))
+vi.mock('../../../../../page-auth', () => ({ requireAdmin: async (e: { locals: { user: unknown } }) => e.locals.user }))
 
 import { actions, load } from './+page.server'
 

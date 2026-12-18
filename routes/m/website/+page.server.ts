@@ -1,7 +1,7 @@
 import type { ActivityResult } from '../../../activity-tools'
 import type { AppListRepository, AppListResult } from '../../../apps/tools'
 import type { ConnectedRepoView } from '../../../github/connect-tools'
-import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import { readerLocale, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { appErrorReport, logAppFailure } from '../../../apps/app-errors'
 import { ownerRun } from '../../../live'
@@ -17,7 +17,8 @@ const ACTIVITY_ITEMS = 10
  * explicitly (managed:false), not an error; anything else fails loud.
  */
 export const load = (async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+  const locale = await readerLocale(event)
   let apps: AppListResult | null = null
   let appsError: ErrorReport | null = null
   let savedRepositories: Omit<AppListRepository, 'apps'>[] = []
@@ -27,6 +28,7 @@ export const load = (async (event) => {
   } catch (err) {
     logAppFailure('website.app_list', err)
     appsError = appErrorReport(err, {
+      locale,
       attempted: 'Listing the apps',
       tool: 'website.app_list',
       input: {},
@@ -49,6 +51,7 @@ export const load = (async (event) => {
     } catch (repoErr) {
       logAppFailure('website.github_list_repos', repoErr)
       repositoriesError = appErrorReport(repoErr, {
+      locale,
         attempted: 'Listing the connected repositories',
         tool: 'website.github_list_repos',
         input: {},
@@ -64,6 +67,7 @@ export const load = (async (event) => {
     if (!(err instanceof Error && err.name === 'AppUserError'))
       logAppFailure('website.activity', err)
     activityError = appErrorReport(err, {
+      locale,
       attempted: 'Reading the website activity',
       tool: 'website.activity',
       input: { limit: ACTIVITY_ITEMS },

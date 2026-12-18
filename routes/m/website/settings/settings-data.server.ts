@@ -39,10 +39,10 @@ export type HostingData =
     }
 
 export const loadWebsiteSettings = async (
-  event: Pick<ModuleRequestEvent, 'locals'>,
+  event: Pick<ModuleRequestEvent, 'locals' | 'request'>,
   showsOf: (status: EeStatus, host: string) => Shows = (status, host) => hostingOf(websiteContext()).showsOf(status, host),
 ): Promise<HostingData> => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
   const status = await ownerRun<Status>(user, 'substrate.status', {})
   if (!status.managed) return { managed: false, reason: status.reason }
 

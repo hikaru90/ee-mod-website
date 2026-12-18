@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import type { ChatMessage, EeCatalog as Catalog, EeSourceFile as SourceFile, EeSourceTree as SourceTree, ModuleEe } from 'eigen-sdk/official'
+import type { ChatMessage, Locale, EeCatalog as Catalog, EeSourceFile as SourceFile, EeSourceTree as SourceTree, ModuleEe } from 'eigen-sdk/official'
 import { websiteContext } from '../context'
+import { renderText, text } from '../text'
 import { AppUserError, commandProblem } from './contract'
 
 /**
@@ -199,16 +200,14 @@ export type ContractSuggestion = {
   filesRead: string[]
 }
 
-const UNREADABLE =
-  "The AI couldn't read the repo well enough to fill this in. Try again, or fill the form in yourself."
+const UNREADABLE = text('website_err_suggest_unreadable')
 
 async function defaultChat(input: Parameters<SuggestChatFn>[0]): Promise<unknown> {
   // The gateway (ctx.llm), read at call time: unit tests give their own chat.
   return websiteContext().llm.chat(input)
 }
 
-const CUT_OFF =
-  "The AI's answer was cut off before it finished. Try again, or fill the form in yourself."
+const CUT_OFF = text('website_err_suggest_cut_off')
 
 function parseAnswer(response: unknown): z.infer<typeof answerSchema> {
   const choice = (
@@ -236,18 +235,17 @@ function parseAnswer(response: unknown): z.infer<typeof answerSchema> {
   return parsed.data
 }
 
-function gapSentence(runtime: string, catalog: Catalog): string {
+function gapSentence(runtime: string, catalog: Catalog, locale: Locale): string {
   const offered = catalog.runtimes.node.map((v) => `Node.js ${v}`).join(', ')
-  return (
-    `This repo looks like it needs ${runtime}, which this server doesn't provide yet ` +
-    `(it provides ${offered || 'no Node.js'}, and static sites). Adding it is a change to Eigen itself — ` +
-    'ask for it in the chat. The commands below are filled in as a starting point.'
+  return renderText(
+    text('website_err_suggest_gap', { runtime, offered: offered || text('website_err_no_node') }),
+    locale,
   )
 }
 
 export async function suggestContract(
   deps: { ee: SuggestEe; chat?: SuggestChatFn },
-  i: { userId: string; mirror: string; rev: string },
+  i: { userId: string; mirror: string; rev: string; locale: Locale },
 ): Promise<ContractSuggestion> {
   const chat = deps.chat ?? defaultChat
   const [tree, catalog] = await Promise.all([
@@ -281,11 +279,11 @@ export async function suggestContract(
   }
   const warnings = [...a.warnings]
   for (const [label, raw] of [
-    ['install command', fields.install],
-    ['build command', fields.build],
-    ['start command', fields.start],
+    ['install', fields.install],
+    ['build', fields.build],
+    ['start', fields.start],
   ] as const) {
-    const problem = raw === '' ? null : commandProblem(label, raw)
+    const problem = raw === '' ? null : commandProblem(label, raw, i.locale)
     if (problem) warnings.push(problem)
   }
   return {
@@ -294,7 +292,7 @@ export async function suggestContract(
     confidence: a.confidence,
     reasons: a.reasons,
     warnings,
-    catalogGap: inCatalog ? null : gapSentence(a.runtime, catalog),
+    catalogGap: inCatalog ? null : gapSentence(a.runtime, catalog, i.locale),
     filesRead: paths,
   }
 }

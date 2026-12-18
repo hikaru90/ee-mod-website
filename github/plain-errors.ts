@@ -1,4 +1,5 @@
-import { pageHost, toolErrorCode, type GitHubApiFailure, type PageErrorReport } from 'eigen-sdk/official'
+import { pageHost, toolErrorCode, type GitHubApiFailure, type Locale, type PageErrorReport } from 'eigen-sdk/official'
+import { keyed, localizeError, renderText, text, type Text, type TextParam } from '../text'
 import type { GitHubApiFailureOf } from '../live'
 
 /**
@@ -9,9 +10,11 @@ import type { GitHubApiFailureOf } from '../live'
  * ctx.github.app (`apiFailureOf`): the host's error class is not shared with the module bundle.
  */
 export class GitHubUserError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
+  /** A catalog text (translated at the boundary, text.ts), or a sentence that is already final. */
+  constructor(message: string | Text, options?: { cause?: unknown }) {
+    super(typeof message === 'string' ? message : '', options)
     this.name = 'GitHubUserError'
+    if (typeof message !== 'string') keyed(this, message)
   }
 }
 
@@ -20,45 +23,49 @@ function hhmmUtc(d: Date): string {
 }
 
 /** Plain words for a GitHub API failure, by HTTP status (structured, not text-matched). */
-export function plainGitHubApiMessage(err: GitHubApiFailure, what: string): string {
-  if (err.rateLimited && err.rateLimitReset) {
-    return `GitHub's limit for lookups is used up until ${hhmmUtc(err.rateLimitReset)}. Try again then, or connect GitHub so lookups use the app.`
-  }
-  if (err.status === 401) return 'GitHub refused the app’s credentials. Reconnect GitHub on this page.'
-  if (err.status === 403) return `GitHub did not allow reading ${what}. Give the GitHub App access to it on GitHub.`
-  if (err.status === 404) return `GitHub could not find ${what}.`
-  if (err.status >= 500) return 'GitHub is not answering right now. Try again in a minute.'
-  return `GitHub could not read ${what} right now. Try again in a minute.`
+export function githubApiText(err: GitHubApiFailure, what: TextParam): Text {
+  if (err.rateLimited && err.rateLimitReset)
+    return text('website_err_gh_rate_limited', { until: hhmmUtc(err.rateLimitReset) })
+  if (err.status === 401) return text('website_err_gh_credentials')
+  if (err.status === 403) return text('website_err_gh_forbidden', { what })
+  if (err.status === 404) return text('website_err_gh_not_found', { what })
+  if (err.status >= 500) return text('website_err_gh_down')
+  return text('website_err_gh_other', { what })
 }
 
+/** `githubApiText` in `locale`. */
+export const plainGitHubApiMessage = (err: GitHubApiFailure, what: TextParam, locale: Locale): string =>
+  renderText(githubApiText(err, what), locale)
+
 /** Wraps a GitHub API failure into a GitHubUserError; everything else is rethrown untouched. */
-export function asUserError(failureOf: GitHubApiFailureOf, err: unknown, what: string): never {
+export function asUserError(failureOf: GitHubApiFailureOf, err: unknown, what: TextParam): never {
   const failure = failureOf(err)
-  if (failure) throw new GitHubUserError(plainGitHubApiMessage(failure, what), { cause: err })
+  if (failure) throw new GitHubUserError(githubApiText(failure, what), { cause: err })
   throw err
 }
 
-/** The message a UI shows for a failed GitHub action. */
-export function plainMessage(failureOf: GitHubApiFailureOf, err: unknown): string {
+/** The message a UI shows for a failed GitHub action, in the reader's language. */
+export function plainMessage(failureOf: GitHubApiFailureOf, err: unknown, locale: Locale): string {
+  localizeError(err, locale)
   if (err instanceof GitHubUserError) return err.message
   const failure = failureOf(err)
-  if (failure) return plainGitHubApiMessage(failure, 'that')
+  if (failure) return plainGitHubApiMessage(failure, text('website_err_gh_that'), locale)
   const code = toolErrorCode(err)
-  if (code === 'permission_denied') return 'Only an admin can do this.'
-  if (code === 'invalid_input') return 'Some of what was entered is not valid. Check it and try again.'
-  if (code === 'approval_required') return 'This is waiting for your approval in the chat.'
-  return 'Something went wrong while talking to GitHub. Try again; if it keeps happening, ask in the chat.'
+  if (code === 'permission_denied') return renderText(text('website_err_admin_only'), locale)
+  if (code === 'invalid_input') return renderText(text('website_hint_invalid'), locale)
+  if (code === 'approval_required') return renderText(text('website_err_awaiting_approval'), locale)
+  return renderText(text('website_err_gh_generic'), locale)
 }
 
-/** The one error shape for a GitHub failure: `plainMessage`'s sentence plus the agent report. */
 export function githubErrorReport(
   failureOf: GitHubApiFailureOf,
   err: unknown,
-  ctx: { attempted: string; tool?: string; input?: unknown },
+  ctx: { attempted: string; tool?: string; input?: unknown; locale: Locale },
 ): PageErrorReport {
+  const { locale, ...report } = ctx
   return pageHost().errorReport(err, {
-    ...ctx,
-    plain: (e) => plainMessage(failureOf, e),
+    ...report,
+    plain: (e) => plainMessage(failureOf, e, locale),
     ...(failureOf(err)
       ? {
           nextSteps: [

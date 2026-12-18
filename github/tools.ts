@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { toolError, type GitHubAppApi, type ModuleEe, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
+import { toolError, toolLocale, type GitHubAppApi, type ModuleEe, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { liveEe, liveGitHubApi, liveRequireHuman, type RequireHuman } from '../live'
 import { WEBSITE_MODULE_ID } from '../manifest'
+import { websiteMessages } from '../messages'
 import { defaultGitHubStore, type GitHubStore } from './store'
 
 /**
@@ -148,7 +149,7 @@ export function createGitHubTools(deps: GitHubToolDeps = {}): ToolDescriptor[] {
       permission: { roles: ['service'] },
       handler: async (ctx: ToolContext, input) => {
         if (ctx.principal.kind !== 'service') {
-          throw toolError('permission_denied', 'github.auto_deploy is reserved for the GitHub webhook')
+          throw toolError('permission_denied', websiteMessages.t('website_err_webhook_only', await toolLocale(ctx), { tool: 'github.auto_deploy' }))
         }
         const i = autoDeployInput.parse(input)
         const targets = (await store.links()).filter(

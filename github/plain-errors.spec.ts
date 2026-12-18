@@ -6,8 +6,8 @@ const failure = (status: number, githubMessage: string) => ({ status, path: '/x'
 
 describe('plain words for GitHub App failures', () => {
   it('the App wording stays for App callers', () => {
-    expect(plainGitHubApiMessage(failure(401, 'Bad credentials'), 'it')).toBe('GitHub refused the app’s credentials. Reconnect GitHub on this page.')
-    expect(plainGitHubApiMessage(failure(403, 'nope'), 'kindred/site')).toBe(
+    expect(plainGitHubApiMessage(failure(401, 'Bad credentials'), 'it', 'en')).toBe('GitHub refused the app’s credentials. Reconnect GitHub on this page.')
+    expect(plainGitHubApiMessage(failure(403, 'nope'), 'kindred/site', 'en')).toBe(
       'GitHub did not allow reading kindred/site. Give the GitHub App access to it on GitHub.',
     )
   })

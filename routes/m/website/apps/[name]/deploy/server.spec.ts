@@ -7,7 +7,7 @@ import { createAppTools } from '../../../../../../apps/tools'
 import { InMemoryConnectedRepoStore } from '../../../../../../github/repos-store'
 import { bindWebsiteTestHost } from '../../../../../../test-host'
 
-vi.mock('../../../../../../page-auth', () => ({ requireAdmin: async (u: unknown) => u }))
+vi.mock('../../../../../../page-auth', () => ({ requireAdmin: async (e: { locals: { user: unknown } }) => e.locals.user }))
 
 import { POST } from './+server'
 
@@ -48,7 +48,7 @@ async function deployApp(name: string, contract: Record<string, string> | null) 
     branch: 'main',
     kind: 'web',
     ...(contract ? { contract } : {}),
-  })
+  }, 'en')
   await job.done
 }
 

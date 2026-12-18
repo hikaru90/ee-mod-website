@@ -10,6 +10,7 @@ import {
   type ChatMessage,
   type JudgedDecisionResult,
 } from 'eigen-sdk/official'
+import { keyed, text } from './text'
 import { websiteContext } from './context'
 import { websitePageAudience } from './decision-kinds'
 
@@ -69,8 +70,7 @@ const outputSchema = z
   })
   .strict()
 
-export const NO_PROVIDER_MESSAGE =
-  'The company has no AI provider set up yet, so the website can’t check that this is public website content; nothing was changed. The owner sets one up under Settings → AI provider.'
+export const NO_PROVIDER_MESSAGE = text('website_err_audience_no_provider')
 
 export function buildAudienceMessages(page: PageDraft): ChatMessage[] {
   const system = [
@@ -110,13 +110,10 @@ export function parseAudienceOutput(response: unknown): PageAudience {
 
 /** A gateway failure as a plain error; anything that isn't one stays a real failure. */
 function gatewayError(err: unknown): unknown {
-  if (isLlmNotConfigured(err)) return toolError('not_configured', NO_PROVIDER_MESSAGE)
+  if (isLlmNotConfigured(err)) return keyed(toolError('not_configured', ''), NO_PROVIDER_MESSAGE)
   const status = llmHttpStatus(err)
   if (status !== null) {
-    return new Error(
-      `The company’s AI provider refused the website content check (HTTP ${status}); nothing was changed. Try again later.`,
-      { cause: err },
-    )
+    return keyed(new Error('', { cause: err }), text('website_err_audience_refused', { status }))
   }
   return err
 }
@@ -149,9 +146,7 @@ export function createPageAudienceClassifier(deps: { chat: AudienceChat }): Page
         console.warn('[website.page_audience] attempt failed', { attempt, error: lastError.slice(0, 200) })
       }
     }
-    throw new Error(
-      `The website content check’s answer could not be read (${AUDIENCE_MAX_ATTEMPTS} tries: ${lastError}); nothing was changed. Try again.`,
-    )
+    throw keyed(new Error(''), text('website_err_audience_unreadable', { tries: AUDIENCE_MAX_ATTEMPTS, detail: lastError }))
   }
 }
 

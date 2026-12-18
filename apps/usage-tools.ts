@@ -3,6 +3,7 @@ import type { EeAppUsage, ToolDescriptor } from 'eigen-sdk/official'
 import { liveEeFailureOf, liveServer, type EeFailureOf } from '../live'
 import { WEBSITE_MODULE_ID } from '../manifest'
 import { AppUserError } from './contract'
+import { text } from '../text'
 import { defaultServiceStore, type ServiceStore } from './store'
 
 /**
@@ -40,23 +41,17 @@ export function createUsageTools(deps: UsageToolDeps = {}): ToolDescriptor[] {
       permission: { roles: ['admin', 'agent'] },
       handler: async (_ctx, input) => {
         const { name } = nameInput.parse(input)
-        if (!(await services.get(name))) throw new AppUserError(`There is no app called ${name}.`)
+        if (!(await services.get(name))) throw new AppUserError(text('website_err_no_app', { name }))
         try {
           return await usage(name)
         } catch (err) {
           const failure = failureOf(err)
           if (failure?.kind === 'unavailable')
-            throw new AppUserError(
-              "The server's deploy agent is not reachable, so usage cannot be read.",
-              { cause: err },
-            )
+            throw new AppUserError(text('website_err_usage_unreachable'), { cause: err })
           if (failure?.kind === 'server' && failure.status === 404)
-            throw new AppUserError(`The server runs nothing called ${name}.`, { cause: err })
+            throw new AppUserError(text('website_err_usage_nothing', { name }), { cause: err })
           if (failure?.kind === 'server')
-            throw new AppUserError(
-              `The server's deploy agent could not read the usage of ${name}: ${failure.message}`,
-              { cause: err },
-            )
+            throw new AppUserError(text('website_err_usage_failed', { name, detail: failure.message }), { cause: err })
           throw err
         }
       },

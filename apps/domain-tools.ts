@@ -4,6 +4,7 @@ import { hostnameSchema } from 'eigen-sdk/official/hostname'
 import { websiteContext } from '../context'
 import { liveEe, liveRequireHuman, liveTargets, type RequireHuman, type WebsiteTargets } from '../live'
 import { WEBSITE_MODULE_ID } from '../manifest'
+import { text } from '../text'
 import { AppUserError } from './contract'
 import { defaultServiceStore, type Service, type ServiceStore } from './store'
 
@@ -69,7 +70,7 @@ export function createDomainTools(deps: DomainToolDeps = {}): ToolDescriptor[] {
 
   async function mustService(name: string): Promise<Service> {
     const s = await services.get(name)
-    if (!s) throw new AppUserError(`There is no app called ${name}.`)
+    if (!s) throw new AppUserError(text('website_err_no_app', { name }))
     return s
   }
 
@@ -104,7 +105,7 @@ export function createDomainTools(deps: DomainToolDeps = {}): ToolDescriptor[] {
           const old = showsOf(await status(), replace)
           if (!targets.sameShows(old, app)) {
             throw new AppUserError(
-              `${replace} is not an address of ${i.name} (it shows ${targets.describeShows(old)}), so it can't be replaced here.`,
+              text('website_err_domain_not_own', { host: replace, name: i.name, shows: targets.describeShows(old) }),
             )
           }
         }
@@ -112,7 +113,7 @@ export function createDomainTools(deps: DomainToolDeps = {}): ToolDescriptor[] {
         const added = await asAppError(targets, () => targets.setTarget(ee, { host: i.host, shows: app, author }))
         if (added.reconcileError) {
           throw new AppUserError(
-            `The server could not apply ${i.host}. ${replace ? 'The previous address remains in place. ' : ''}Check Website settings for the server error.`,
+            text(replace ? 'website_err_domain_apply_kept' : 'website_err_domain_apply', { host: i.host }),
           )
         }
         let message = added.message
@@ -121,9 +122,7 @@ export function createDomainTools(deps: DomainToolDeps = {}): ToolDescriptor[] {
             targets.removeTarget(ee, { host: replace, author, expect: app }),
           )
           if (removed.reconcileError) {
-            throw new AppUserError(
-              `The new address was added, but the server could not finish removing ${replace}. Check Website settings for the server error.`,
-            )
+            throw new AppUserError(text('website_err_domain_remove_old', { host: replace }))
           }
           message = `${message} ${removed.message}`
         }
@@ -148,7 +147,7 @@ export function createDomainTools(deps: DomainToolDeps = {}): ToolDescriptor[] {
         const domains = domainsOf(await status(), i.name)
         // A web app without an address is unreachable: the owner changes it instead.
         if (service.kind === 'web' && domains.includes(i.host) && domains.length <= 1) {
-          throw new AppUserError('A web app needs one address; change it instead of removing it')
+          throw new AppUserError(text('website_err_domain_last'))
         }
         const removed = await asAppError(targets, () =>
           targets.removeTarget(ee, { host: i.host, author, expect: { kind: 'app', app: i.name } }),

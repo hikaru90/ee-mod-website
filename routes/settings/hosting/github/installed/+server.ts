@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit'
-import { githubAppOf } from 'eigen-sdk/official'
+import { githubAppOf, readerLocale } from 'eigen-sdk/official'
+import { websiteMessages as m } from '../../../../../messages'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { websiteContext } from '../../../../../context'
 import { defaultGitHubStore } from '../../../../../github/store'
@@ -11,14 +12,14 @@ import { requireAdmin } from '../../../../../page-auth'
  * the installation belongs to THIS app before recording it.
  */
 export const GET: RequestHandler = async (event) => {
-  await requireAdmin(event.locals.user)
+  await requireAdmin(event)
   const raw = event.url.searchParams.get('installation_id')
   const installationId = raw && /^\d{1,20}$/.test(raw) ? Number(raw) : null
-  if (!installationId) error(400, 'GitHub did not return an installation id')
+  if (!installationId) error(400, m.t('website_err_gh_no_installation_id', await readerLocale(event)))
 
   const store = defaultGitHubStore()
   const conn = await store.connection()
-  if (!conn) error(409, 'GitHub is not connected — start from Settings → Hosting')
+  if (!conn) error(409, m.t('website_err_gh_start_from_settings', await readerLocale(event)))
   const creds = await store.credentials()
   await githubAppOf(websiteContext()).api().installation(conn.appId, creds.privateKeyPem, installationId)
   await store.setInstallation(installationId)

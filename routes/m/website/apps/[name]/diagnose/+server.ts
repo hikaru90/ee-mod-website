@@ -1,13 +1,15 @@
 import type { DiagnoseResult } from '../../../../../../apps/tools'
 import { json } from '@sveltejs/kit'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
+import { readerLocale } from 'eigen-sdk/official'
 import { requireAdmin } from '../../../../../../page-auth'
 import { ownerRun } from '../../../../../../live'
 import { appErrorReport, logAppFailure } from '../../../../../../apps/app-errors'
 
 /** POST { deployId }: "Ask AI what went wrong" — website.app_diagnose (LLM gateway, JSON schema). */
 export const POST: RequestHandler = async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+  const locale = await readerLocale(event)
   const body = (await event.request.json().catch(() => ({}))) as { deployId?: unknown }
   try {
     const out = await ownerRun<DiagnoseResult>(user, 'website.app_diagnose', {
@@ -19,6 +21,7 @@ export const POST: RequestHandler = async (event) => {
     logAppFailure('website.app_diagnose', err)
     return json(
       appErrorReport(err, {
+        locale,
         attempted: `Asking the AI what went wrong with the deploy of ${event.params.name}`,
         tool: 'website.app_diagnose',
         input: { name: event.params.name, deployId: body.deployId },

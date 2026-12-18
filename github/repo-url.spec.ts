@@ -44,6 +44,6 @@ describe('parseGitHubRepo (structured URL parsing, not a meaning heuristic)', ()
     ['git@github.com:a/b/c.git', 'That is not a valid GitHub owner/repo name.'],
     ['git@github.com:a.git', 'That is not a valid GitHub owner/repo name.'],
   ])('rejects %s plainly', (input, message) => {
-    expect(parseGitHubRepo(input)).toEqual({ ok: false, message })
+    expect(parseGitHubRepo(input)).toEqual({ ok: false, message, text: { key: expect.stringMatching(/^website_err_repo_/) } })
   })
 })

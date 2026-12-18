@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit'
-import { pageHost } from 'eigen-sdk/official'
+import { pageHost, readerLocale } from 'eigen-sdk/official'
+import { websiteMessages } from './messages'
 import type { ModuleRequestEvent } from 'eigen-sdk/official/ui/types'
 
 /**
@@ -8,9 +9,10 @@ import type { ModuleRequestEvent } from 'eigen-sdk/official/ui/types'
  */
 type User = ModuleRequestEvent['locals']['user']
 
-export async function requireAdmin(user: User): Promise<NonNullable<User>> {
+export async function requireAdmin(event: Pick<ModuleRequestEvent, 'locals' | 'request'>): Promise<NonNullable<User>> {
+  const user = event.locals.user
   if (!user) throw redirect(302, '/login')
-  if (!(await isAdmin(user.id))) error(403, 'Forbidden')
+  if (!(await isAdmin(user.id))) error(403, websiteMessages.t('website_err_forbidden', await readerLocale(event)))
   return user
 }
 

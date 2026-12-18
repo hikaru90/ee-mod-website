@@ -1,12 +1,16 @@
 import { z } from 'zod'
 import {
   auditTrailOf,
+  toolLocale,
+  type Locale,
   type AuditTrailEvent,
   type EeStatusView,
   type ModuleEe,
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { AppUserError } from './apps/contract'
+import { websiteMessages } from './messages'
+import { renderText, text, type Text, type WebsiteKey } from './text'
 import { websiteContext } from './context'
 import { liveEe, liveEeFailureOf, type EeFailureOf } from './live'
 import { WEBSITE_ACTIVITY_TOOL, WEBSITE_MODULE_ID } from './manifest'
@@ -63,23 +67,17 @@ const DEFAULT_LIMIT = 20
 const TOOL_EVENT_SCAN = 200
 
 /** ee failures in plain words; the original stays in the server log and as `cause`. */
-async function viaEe<T>(failureOf: EeFailureOf, what: string, call: () => Promise<T>): Promise<T> {
+async function viaEe<T>(failureOf: EeFailureOf, what: Text, call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (err) {
     if (err instanceof AppUserError) throw err
     const failure = failureOf(err)
     if (failure?.kind === 'unavailable')
-      throw new AppUserError(
-        "Reading the server's activity needs the deploy agent (ee). This copy of Eigen Enterprise isn't running on a server set up with ee.",
-        { cause: err },
-      )
+      throw new AppUserError(text('website_err_activity_ee_unavailable'), { cause: err })
     if (failure?.kind === 'server') {
-      console.error(`[website/activity] ee could not ${what}: ${failure.status} ${failure.message}`)
-      throw new AppUserError(
-        `The server's deploy agent could not ${what}. Try again; if it keeps happening, ask in the chat.`,
-        { cause: err },
-      )
+      console.error(`[website/activity] ee could not ${renderText(what, 'en')}: ${failure.status} ${failure.message}`)
+      throw new AppUserError(text('website_err_ee_could_not', { what }), { cause: err })
     }
     throw err
   }
@@ -92,58 +90,59 @@ function appHref(workload: string | null): string | null {
   return workload && workload !== 'os' ? `/m/website/apps/${workload}` : null
 }
 
-function serverItem(type: string, workload: string | null, at: string): ActivityItem {
+function serverItem(type: string, workload: string | null, at: string, locale: Locale): ActivityItem {
+  const t = (key: WebsiteKey, params?: Record<string, string>) => websiteMessages.t(key, locale, params)
   const href = appHref(workload)
   const base = { at, source: 'server' as const, workload, href }
   if (type === 'deploy.started')
     return {
       ...base,
       kind: 'deploy',
-      text: workload ? `Started deploying ${workload}` : 'Started a deploy',
+      text: workload ? t('website_activity_deploy_started', { workload }) : t('website_activity_deploy_started_any'),
     }
   if (type === 'deploy.succeeded')
     return {
       ...base,
       kind: 'deploy',
-      text: workload ? `Deployed ${workload}` : 'Deployed a workload',
+      text: workload ? t('website_activity_deploy_succeeded', { workload }) : t('website_activity_deploy_succeeded_any'),
     }
   if (type === 'deploy.failed')
     return {
       ...base,
       kind: 'deploy',
-      text: workload ? `Deploy of ${workload} failed` : 'A deploy failed',
+      text: workload ? t('website_activity_deploy_failed', { workload }) : t('website_activity_deploy_failed_any'),
     }
   if (type === 'secret.set')
     return {
       ...base,
       kind: 'secret',
-      text: workload ? `Set a secret for ${workload}` : 'Set a secret',
+      text: workload ? t('website_activity_secret_set', { workload }) : t('website_activity_secret_set_any'),
     }
-  if (type === 'deploy_key.created') return { ...base, kind: 'key', text: 'Added a deploy key' }
-  if (type === 'deploy_key.deleted') return { ...base, kind: 'key', text: 'Removed a deploy key' }
+  if (type === 'deploy_key.created') return { ...base, kind: 'key', text: t('website_activity_key_created') }
+  if (type === 'deploy_key.deleted') return { ...base, kind: 'key', text: t('website_activity_key_deleted') }
   if (type === 'workload.error')
     return {
       ...base,
       kind: 'server',
-      text: workload ? `${workload} hit an error` : 'A workload hit an error',
+      text: workload ? t('website_activity_workload_error', { workload }) : t('website_activity_workload_error_any'),
     }
   if (type === 'workload.repaired')
     return {
       ...base,
       kind: 'server',
-      text: workload ? `Repaired ${workload}` : 'Repaired a workload',
+      text: workload ? t('website_activity_workload_repaired', { workload }) : t('website_activity_workload_repaired_any'),
     }
   if (type === 'workload.removed')
     return {
       ...base,
       kind: 'server',
-      text: workload ? `Removed ${workload}` : 'Removed a workload',
+      text: workload ? t('website_activity_workload_removed', { workload }) : t('website_activity_workload_removed_any'),
     }
   if (type === 'edge.updated')
-    return { ...base, kind: 'server', text: 'Updated the server’s edge routing' }
+    return { ...base, kind: 'server', text: t('website_activity_edge_updated') }
   if (type === 'state.committed')
-    return { ...base, kind: 'server', text: 'Applied a change to the server' }
-  if (type === 'claim.issued') return { ...base, kind: 'server', text: 'Set up this server (ee)' }
+    return { ...base, kind: 'server', text: t('website_activity_state_committed') }
+  if (type === 'claim.issued') return { ...base, kind: 'server', text: t('website_activity_claim_issued') }
   // Unknown ee types show the type verbatim — honest, never a guess.
   return { ...base, kind: 'server', text: type }
 }
@@ -184,12 +183,17 @@ export function toolEventKind(tool: string): ActivityKind {
 export function toolEventItem(
   event: AuditTrailEvent,
   payload: { tool: string; activity?: string },
+  locale: Locale,
 ): ActivityItem {
   return {
     at: event.ts,
     source: 'tool',
     kind: toolEventKind(payload.tool),
-    text: payload.activity ?? `${event.principalId ?? 'someone'} ran ${payload.tool}`,
+    text:
+      payload.activity ??
+      (event.principalId
+        ? websiteMessages.t('website_activity_ran', locale, { who: event.principalId, tool: payload.tool })
+        : websiteMessages.t('website_activity_ran_someone', locale, { tool: payload.tool })),
     workload: null,
     href: null,
   }
@@ -213,14 +217,14 @@ export function createActivityTools(deps: ActivityToolDeps = {}): ToolDescriptor
   const failureOf = deps.eeFailureOf ?? liveEeFailureOf
   const toolEvents: ToolEventSource = deps.toolEvents ?? ((limit) => auditTrailOf(websiteContext()).toolEvents(limit))
 
-  async function toolItems(): Promise<ActivityItem[]> {
+  async function toolItems(locale: Locale): Promise<ActivityItem[]> {
     const rows = await toolEvents(TOOL_EVENT_SCAN)
     const items: ActivityItem[] = []
     for (const row of rows) {
       const payload = auditPayload.safeParse(row.payload)
       if (!payload.success) throw new Error(`malformed tool.executed audit payload at ${row.ts}`)
       if (!isWorkToShow(payload.data)) continue
-      items.push(toolEventItem(row, payload.data))
+      items.push(toolEventItem(row, payload.data, locale))
     }
     return items
   }
@@ -235,9 +239,10 @@ export function createActivityTools(deps: ActivityToolDeps = {}): ToolDescriptor
       inputSchema: activityInput,
       outputSchema: activityOutput,
       permission: { roles: ['admin', 'agent'] },
-      handler: async (_ctx, input) => {
+      handler: async (ctx, input) => {
         const limit = activityInput.parse(input).limit ?? DEFAULT_LIMIT
-        const tools = await toolItems()
+        const locale = await toolLocale(ctx)
+        const tools = await toolItems(locale)
         let status: EeStatusView | null = null
         try {
           status = await ee.status()
@@ -245,10 +250,10 @@ export function createActivityTools(deps: ActivityToolDeps = {}): ToolDescriptor
           // Only "ee is not there" becomes the explicit managed:false state
           // (the panel says so); any other ee problem stays loud, in plain words.
           if (failureOf(err)?.kind !== 'unavailable')
-            await viaEe(failureOf, 'read the server status', () => Promise.reject(err))
+            await viaEe(failureOf, text('website_ee_read_status'), () => Promise.reject(err))
         }
         const serverItems = status
-          ? status.events.map((e) => serverItem(e.type, e.workload, e.time))
+          ? status.events.map((e) => serverItem(e.type, e.workload, e.time, locale))
           : []
         const items = [...serverItems, ...tools]
           .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))

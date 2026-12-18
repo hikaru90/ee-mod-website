@@ -10,6 +10,7 @@ import {
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { websiteContext } from './context'
+import { keyed, text } from './text'
 import {
   createPageAudienceClassifier,
   liveAudienceChat,
@@ -142,10 +143,9 @@ async function requirePublicContent(
   if (isDirectHuman(ctx.principal)) return
   const verdict = await classify({ userId: ctx.principal.id, page })
   if (verdict.audience === 'public_website') return
-  throw toolError(
-    'invalid_input',
-    `Not put on the website: “${page.title}” is an internal document, not public website content (${verdict.reason}). The website is the company’s public site. Save it to Drive as Markdown with drive.create_document, or to Memory › Documents with memory.create_text_file.`,
-    { refused: 'internal_document', reason: verdict.reason, saveWith: [...INTERNAL_DOCUMENT_TOOLS] },
+  throw keyed(
+    toolError('invalid_input', '', { refused: 'internal_document', reason: verdict.reason, saveWith: [...INTERNAL_DOCUMENT_TOOLS] }),
+    text('website_err_internal_document', { title: page.title, reason: verdict.reason }),
   )
 }
 

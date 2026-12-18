@@ -5,25 +5,32 @@
  * Messages are plain words for the owner.
  */
 
+import { renderText, text, type Text, type WebsiteKey } from '../text'
+
+/** A refusal: `text` is the catalog sentence (any language), `message` its English. */
 export type ParsedRepo =
-  { ok: true; owner: string; repo: string; branch: string | null } | { ok: false; message: string }
+  | { ok: true; owner: string; repo: string; branch: string | null }
+  | { ok: false; message: string; text: Text }
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/
 const SHORT_FORM = /^[^/:\s.]+\/[^/:\s]+$/
 const HOSTS = new Set(['github.com', 'www.github.com'])
 
-const fail = (message: string): ParsedRepo => ({ ok: false, message })
+const fail = (key: WebsiteKey): ParsedRepo => {
+  const t = text(key)
+  return { ok: false, message: renderText(t, 'en'), text: t }
+}
 
 /** The scp-like SSH form, user@host:path (no scheme). */
 const SCP_FORM = /^([^@/:\s]+)@([^/:\s]+):(.*)$/
 
 function sshSegments(user: string, host: string, path: string): string[] | ParsedRepo {
-  if (!HOSTS.has(host.toLowerCase())) return fail('Only github.com repositories can be connected.')
+  if (!HOSTS.has(host.toLowerCase())) return fail('website_err_repo_only_github')
   if (user !== 'git')
-    return fail('Use the SSH address GitHub shows: git@github.com:owner/repo.git.')
+    return fail('website_err_repo_ssh_form')
   const segments = path.split('/').filter(Boolean)
-  if (segments.length !== 2) return fail('That is not a valid GitHub owner/repo name.')
+  if (segments.length !== 2) return fail('website_err_repo_invalid')
   return segments
 }
 
@@ -36,7 +43,7 @@ function pathSegments(input: string): string[] | ParsedRepo {
     try {
       ssh = new URL(input)
     } catch {
-      return fail('That is not a valid GitHub owner/repo name.')
+      return fail('website_err_repo_invalid')
     }
     return sshSegments(ssh.username, ssh.hostname, ssh.pathname)
   }
@@ -45,39 +52,37 @@ function pathSegments(input: string): string[] | ParsedRepo {
   try {
     url = new URL(withScheme)
   } catch {
-    return fail('Paste a GitHub link like https://github.com/owner/repo.')
+    return fail('website_err_repo_paste')
   }
   if (!HOSTS.has(url.hostname.toLowerCase()))
-    return fail('Only github.com repositories can be connected.')
-  if (url.protocol !== 'https:') return fail('Use the https:// link of the repository.')
-  if (url.search || url.hash) return fail('Use the plain repository link, without ? or #.')
+    return fail('website_err_repo_only_github')
+  if (url.protocol !== 'https:') return fail('website_err_repo_https')
+  if (url.search || url.hash) return fail('website_err_repo_plain')
   try {
     return url.pathname
       .split('/')
       .filter(Boolean)
       .map((s) => decodeURIComponent(s))
   } catch {
-    return fail('That is not a valid GitHub owner/repo name.')
+    return fail('website_err_repo_invalid')
   }
 }
 
 export function parseGitHubRepo(raw: string): ParsedRepo {
   const input = raw.trim()
-  if (!input) return fail('Paste a GitHub link like https://github.com/owner/repo.')
+  if (!input) return fail('website_err_repo_paste')
   const segments = pathSegments(input)
   if (!Array.isArray(segments)) return segments
 
   if (segments.length < 2) {
-    return fail(
-      'That link points to an account, not a repository. Use https://github.com/owner/repo.',
-    )
+    return fail('website_err_repo_account')
   }
   const [owner, rawRepo, kind, ...rest] = segments
   const repo = rawRepo.endsWith('.git') ? rawRepo.slice(0, -4) : rawRepo
   if (!OWNER.test(owner) || !NAME.test(repo) || repo === '.' || repo === '..') {
-    return fail('That is not a valid GitHub owner/repo name.')
+    return fail('website_err_repo_invalid')
   }
   if (kind === undefined) return { ok: true, owner, repo, branch: null }
   if (kind === 'tree' && rest.length > 0) return { ok: true, owner, repo, branch: rest.join('/') }
-  return fail('That link points inside a repository. Use https://github.com/owner/repo.')
+  return fail('website_err_repo_inside')
 }

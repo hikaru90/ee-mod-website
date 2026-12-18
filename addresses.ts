@@ -1,4 +1,5 @@
-import { hostReadiness, pageHost, type Address, type DomainsList, type PageErrorReport, type Shows } from 'eigen-sdk/official'
+import { hostReadiness, pageHost, type Address, type DomainsList, type PageErrorReport, type Shows, type Locale } from 'eigen-sdk/official'
+import { websiteMessages } from './messages'
 import { ownerRun } from './live'
 
 /**
@@ -14,6 +15,7 @@ export type Addresses = { addresses: Address[]; addressesError: PageErrorReport 
 
 export async function addressesShowing(
   user: { id: string },
+  locale: Locale,
   what: string,
   matches: (shows: Shows, host: string) => boolean,
 ): Promise<Addresses> {
@@ -28,7 +30,7 @@ export async function addressesShowing(
         attempted: `Reading the addresses of ${what}`,
         tool: 'domains.list',
         input: {},
-        plain: () => 'The addresses could not be read just now. Settings › Domains shows them with the reason.',
+        plain: () => websiteMessages.t('website_err_addresses_unreadable', locale),
       }),
     }
   }

@@ -1,6 +1,8 @@
 import { error, json } from '@sveltejs/kit'
 import { z } from 'zod'
+import { readerLocale } from 'eigen-sdk/official'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
+import { websiteMessages as m } from '../../../../messages'
 import { handleContactSubmit, liveContactEmit } from '../../../../contact'
 import { websiteContext } from '../../../../context'
 import { defaultWebsiteStore } from '../../../../store'
@@ -8,8 +10,8 @@ import { defaultWebsiteStore } from '../../../../store'
 /** The core's API error body (`{ error }`, src/lib/server/http/api-error.ts). */
 const jsonError = (message: string, status: number): Response => json({ error: message }, { status })
 
-export const GET: RequestHandler = async () => {
-  error(405, 'Method not allowed')
+export const GET: RequestHandler = async (event) => {
+  error(405, m.t('website_err_method_not_allowed', await readerLocale(event)))
 }
 
 export const POST: RequestHandler = async (event) => {
@@ -17,7 +19,7 @@ export const POST: RequestHandler = async (event) => {
   try {
     body = await event.request.json()
   } catch {
-    return jsonError('Invalid JSON', 400)
+    return jsonError(m.t('website_err_contact_invalid_json', await readerLocale(event)), 400)
   }
 
   try {
@@ -31,8 +33,9 @@ export const POST: RequestHandler = async (event) => {
     if (err instanceof z.ZodError) {
       const issue = err.issues[0]
       const field = issue?.path.join('.')
+      const locale = await readerLocale(event)
       return jsonError(
-        field ? `${field}: ${issue.message}` : (issue?.message ?? 'Invalid body'),
+        field ? m.t('website_err_contact_field', locale, { field }) : m.t('website_err_contact_invalid_body', locale),
         400,
       )
     }

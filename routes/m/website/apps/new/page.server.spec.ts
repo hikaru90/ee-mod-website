@@ -15,7 +15,7 @@ import { TestGitHubApi as GitHubApi, testGitHubApiFailureOf } from '../../../../
 import { createSubstrateTools } from '../../../../../hosting/tools'
 import { bindWebsiteTestHost } from '../../../../../test-host'
 
-vi.mock('../../../../../page-auth', () => ({ requireAdmin: async (u: unknown) => u }))
+vi.mock('../../../../../page-auth', () => ({ requireAdmin: async (e: { locals: { user: unknown } }) => e.locals.user }))
 
 import { deployJobs } from '../../../../../apps/deploy-jobs'
 import { actions, load } from './+page.server'
@@ -512,7 +512,7 @@ describe('/m/website/apps/new: deploy', () => {
     expect(out.data.agent.nextSteps.join('\n')).toContain('ee tool run website.app_deploy')
   })
 
-  it('a broken build form is refused before anything runs, with the schema’s words', async () => {
+  it('a broken build form is refused before anything runs, naming the refused field', async () => {
     const out = (await actions.deploy(
       event({
         repo: 'kindred/site',
@@ -525,7 +525,7 @@ describe('/m/website/apps/new: deploy', () => {
       }),
     )) as { status: number; data: { action: string; error: string; jobId?: string } }
     expect(out.status).toBe(400)
-    expect(out.data.error).toBe('a Node.js major version, e.g. 22')
+    expect(out.data.error).toBe('Check the Node.js version: a major version, e.g. 22.')
     expect(out.data.jobId).toBeUndefined()
     expect(ee.calls).toEqual([])
   })

@@ -3,7 +3,7 @@ import type { EeStatusView as EeStatus } from 'eigen-sdk/official'
 
 const { status } = vi.hoisted(() => ({ status: { current: null as unknown } }))
 
-vi.mock('../../../../page-auth', () => ({ requireAdmin: async (u: unknown) => u }))
+vi.mock('../../../../page-auth', () => ({ requireAdmin: async (e: { locals: { user: unknown } }) => e.locals.user }))
 vi.mock('../../../../live', async (original) => ({ ...(await original<object>()), ownerRun: async () => status.current }))
 
 import { fakeShowsOf } from '../../../../apps/testing'

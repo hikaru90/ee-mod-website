@@ -1,0 +1,4 @@
+[
+  { "text": "npm run build", "reason": "A shell command, typed the same in every language (the build form's placeholder)." },
+  { "text": "dist", "reason": "A folder name in the app's repo, the same in every language (the build form's placeholder)." }
+]

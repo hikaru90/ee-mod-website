@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { EeDeploy, EeDeployStage, PageAgentReport as AgentReport, PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import { renderText, text, type Text } from '../text'
+import type { Locale, EeDeploy, EeDeployStage, PageAgentReport as AgentReport, PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 
 /**
  * A deploy started from a page runs in the background, server-side: the click
@@ -85,21 +86,28 @@ export type DeployProgress = {
   lines: string[]
 }
 
-export const STAGE_WORDS: Record<EeDeployStage, string> = {
-  fetching: 'fetching the code',
-  building: 'building',
-  starting: 'starting',
-  health: 'waiting for its health check',
-  live: 'going live',
-  failed: 'deploying',
+export const STAGE_WORDS: Record<EeDeployStage, Text> = {
+  fetching: text('website_stage_while_fetching'),
+  building: text('website_stage_while_building'),
+  starting: text('website_stage_while_starting'),
+  health: text('website_stage_while_health'),
+  live: text('website_stage_while_live'),
+  failed: text('website_stage_while_failed'),
 }
 
 export const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`)
 
 /** "<app> failed while <stage>: <ee's plain cause>." */
-export function failureSentence(name: string, d: EeDeploy): string {
-  return `${name} failed while ${STAGE_WORDS[failedStageOf(d)]}: ${sentence(d.error ?? 'no cause was recorded')}`
+export function failureText(name: string, d: EeDeploy): Text {
+  return text('website_err_failed_while', {
+    name,
+    stage: STAGE_WORDS[failedStageOf(d)],
+    cause: d.error ? sentence(d.error) : text('website_err_no_cause_recorded'),
+  })
 }
+
+export const failureSentence = (name: string, d: EeDeploy, locale: Locale): string =>
+  renderText(failureText(name, d), locale)
 
 /** The agent half of a deploy ee recorded as failed: where it stopped and how to read why. */
 export function deployFailureAgent(name: string, d: EeDeploy): AgentReport {

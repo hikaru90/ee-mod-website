@@ -19,6 +19,7 @@ import { createGitHubConnectTools } from './github/connect-tools'
 import { createGitHubTools } from './github/tools'
 import { createSubstrateTools } from './hosting/tools'
 import { websiteManifest } from './manifest'
+import { localizedTools } from './tool-locale'
 import { createWebsiteTools } from './tools'
 
 let unprovide: (() => void) | null = null
@@ -38,7 +39,8 @@ export default defineOfficialModule({
   },
   tools: (ctx: OfficialModuleContext) => {
     bindWebsiteContext(ctx)
-    return [
+    // Each tool's keyed errors reach its caller in their language (tool-locale.ts).
+    return localizedTools([
       ...createWebsiteTools(),
       ...createWebsiteFoundingTools(),
       ...createSubstrateTools(),
@@ -49,6 +51,6 @@ export default defineOfficialModule({
       ...createDomainTools(),
       ...createUsageTools(),
       ...createActivityTools(),
-    ]
+    ])
   },
 })

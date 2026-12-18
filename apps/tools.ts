@@ -3,6 +3,7 @@ import {
   isViaBrain,
   principalRef,
   toolError,
+  toolLocale,
   type EeCatalog as Catalog,
   type EeDeploy,
   type EeStatusView as EeStatus,
@@ -36,7 +37,9 @@ import {
   resolveContract,
   type ContractForm,
 } from './contract'
-import { failedStageOf, failureSentence, sentence } from './deploy-jobs'
+import { failedStageOf, failureText, sentence } from './deploy-jobs'
+import { keyed, renderText, text, type Text } from '../text'
+import { websiteMessages } from '../messages'
 import { diagnoseDeploy, gatewayDiagnoseLlm, type DiagnoseLlm, type Diagnosis } from './diagnose'
 import { fetchInputFor, mirrorName } from './fetch-auth'
 import { appHost } from './host'
@@ -111,8 +114,7 @@ const firstLine = (s: string) => s.split('\n')[0] ?? s
 import { APP_AGENT_GATED_TOOLS } from './manifest'
 export { APP_AGENT_GATED_TOOLS }
 
-export const EE_UNAVAILABLE_APPS =
-  "Deploying needs the server's deploy agent (ee). This copy of Eigen Enterprise isn't running on a server set up with ee."
+export const EE_UNAVAILABLE_APPS = text('website_err_ee_unavailable_apps')
 
 /** Variables ee sets itself; an env editor may not shadow them. */
 const RESERVED_ENV = [
@@ -130,7 +132,7 @@ const RESERVED_ENV = [
 
 function refuseReserved(key: string) {
   if (RESERVED_ENV.includes(key))
-    throw new AppUserError(`${key} is set by the server itself and can't be changed here.`)
+    throw new AppUserError(text('website_err_env_reserved', { key }))
 }
 
 const NAME = z
@@ -311,7 +313,7 @@ export function deployer(ctx: ToolContext, tool: string): string {
   if (isViaBrain(ctx.principal)) return principalRef(ctx.principal)
   if (ctx.principal.kind === 'human') return `human:${ctx.principal.id}`
   if (ctx.principal.kind === 'agent') return `agent:${ctx.principal.id}`
-  throw toolError('permission_denied', `${tool} is run by the owner, or by the agent with the owner's approval`)
+  throw keyed(toolError('permission_denied', ''), text('website_err_deployer', { tool }))
 }
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -330,7 +332,7 @@ function asAppError<T>(targets: WebsiteTargets, call: () => T): T {
 }
 
 /** ee failures in plain words; the original stays in the server log and as `cause`. */
-async function viaEeWith<T>(failureOf: EeFailureOf, what: string, call: () => Promise<T>): Promise<T> {
+export async function viaEeWith<T>(failureOf: EeFailureOf, what: Text, call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (err) {
@@ -339,13 +341,8 @@ async function viaEeWith<T>(failureOf: EeFailureOf, what: string, call: () => Pr
     if (failure?.kind === 'unavailable')
       throw new AppUserError(EE_UNAVAILABLE_APPS, { cause: err })
     if (failure?.kind === 'server') {
-      console.error(`[website/apps] ee could not ${what}: ${failure.status} ${failure.message}`)
-      throw new AppUserError(
-        `The server's deploy agent could not ${what}. Try again; if it keeps happening, ask in the chat.`,
-        {
-          cause: err,
-        },
-      )
+      console.error(`[website/apps] ee could not ${renderText(what, 'en')}: ${failure.status} ${failure.message}`)
+      throw new AppUserError(text('website_err_ee_could_not', { what }), { cause: err })
     }
     throw err
   }
@@ -373,7 +370,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
   const hostRule = deps.targets ?? liveTargets()
   const failureOf = deps.eeFailureOf ?? liveEeFailureOf
   const requireHuman = deps.requireHuman ?? liveRequireHuman
-  const viaEe = <T,>(what: string, call: () => Promise<T>): Promise<T> => viaEeWith(failureOf, what, call)
+  const viaEe = <T,>(what: Text, call: () => Promise<T>): Promise<T> => viaEeWith(failureOf, what, call)
   const mintToken = deps.mintToken ?? liveMintToken
 
   async function connectedRepo(fullName: string, branch: string): Promise<ConnectedRepo> {
@@ -381,9 +378,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
       (r) => sameName(r.fullName, fullName) && r.branch === branch,
     )
     if (!found)
-      throw new AppUserError(
-        `Connect ${fullName} (${branch}) first under Website → GitHub, then deploy it.`,
-      )
+      throw new AppUserError(text('website_err_connect_first', { repo: fullName, branch }))
     return found
   }
 
@@ -393,9 +388,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
     const startedAt = now()
     const existing = await services.get(i.name)
     if (!existing && (!i.repo || !i.branch || !i.kind)) {
-      throw new AppUserError(
-        `There is no app called ${i.name} yet. To deploy a new one, give its repo, branch and kind (web app or back-end service).`,
-      )
+      throw new AppUserError(text('website_err_no_app_yet', { name: i.name }))
     }
     if (
       existing &&
@@ -403,7 +396,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         (i.branch && i.branch !== existing.branch))
     ) {
       throw new AppUserError(
-        `${i.name} deploys ${existing.repoFullName} (${existing.branch}). To deploy another repo or branch, give it a new name.`,
+        text('website_err_other_repo', { name: i.name, repo: existing.repoFullName, branch: existing.branch }),
       )
     }
     const repoName = existing?.repoFullName ?? i.repo!
@@ -412,15 +405,13 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
     const repo = await connectedRepo(repoName, branch)
     const autoDeploy = i.autoDeploy ?? existing?.autoDeploy ?? false
     if (autoDeploy && (repo.authKind !== 'github_app' || repo.repoId === null)) {
-      throw new AppUserError(
-        'Push-to-deploy needs the repo connected through the GitHub App. Repos read with a deploy key or by public link are deployed by hand (Redeploy).',
-      )
+      throw new AppUserError(text('website_err_push_needs_app'))
     }
 
-    const status = await viaEe('read the server status', () => ee.status())
+    const status = await viaEe(text('website_ee_read_status'), () => ee.status())
     const workload = status.workloads.find((w) => w.name === i.name)
     if (workload && !existing)
-      throw new AppUserError(`An app named ${i.name} already runs here. Pick another name.`)
+      throw new AppUserError(text('website_err_name_taken', { name: i.name }))
 
     // The given domains (deduplicated, order kept); the first is the app's main address.
     const given = [...new Set(i.hosts ?? (i.host ? [i.host] : []))]
@@ -432,21 +423,19 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
       const current = status.routes.find((r) => r.workload === i.name)?.host
       host = given[0] ?? current ?? appHost(status.settings.consoleHost, i.name)
       if (!host) {
-        throw new AppUserError(
-          `This server has no automatic address for apps. Give ${i.name} a domain (for example ${i.name}.yourdomain.com) and point its DNS at this server.`,
-        )
+        throw new AppUserError(text('website_err_no_auto_address', { name: i.name }))
       }
     }
 
     const fetch = await fetchInputFor(repo, i.name, mintToken)
-    const fetched = await viaEe(`fetch ${repo.fullName} (${branch}) from GitHub`, () =>
+    const fetched = await viaEe(text('website_ee_fetch', { repo: repo.fullName, branch }), () =>
       ee.fetchSource(fetch),
     )
     const [repoContract, catalog] = await Promise.all([
-      viaEe("read the repo's ee.json", () =>
+      viaEe(text('website_ee_read_ee_json'), () =>
         ee.sourceContract({ name: mirrorName(i.name), rev: fetched.rev }),
       ),
-      viaEe('read the catalog', () => ee.catalog()),
+      viaEe(text('website_ee_read_catalog'), () => ee.catalog()),
     ])
     // The saved build settings of the last healthy deploy outrank what ee
     // still holds: they are what the owner last deployed through Eigen.
@@ -525,10 +514,10 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         throw plain
       }
       await record('failed', 'The server could not apply this deploy.', keep)
-      return viaEe(`deploy ${i.name}`, () => Promise.reject(err))
+      return viaEe(text('website_ee_deploy', { name: i.name }), () => Promise.reject(err))
     }
 
-    const after = await viaEe('read the server status', () => ee.status())
+    const after = await viaEe(text('website_ee_read_status'), () => ee.status())
     const live = after.workloads.find((w) => w.name === i.name)
     const isNew =
       live?.live?.release === 'static' || live?.live?.release.startsWith(fetched.rev.slice(0, 16))
@@ -552,10 +541,11 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
       live?.live != null,
       live?.lastError ?? null,
     )
+    // The service row records the English sentence; the error is translated for its reader.
     console.error(
       `[website/apps] deploy of ${i.name} @ ${fetched.rev.slice(0, 12)} failed: ${live?.lastError ?? 'no live release'}`,
     )
-    await record('failed', message, keep)
+    await record('failed', renderText(message, 'en'), keep)
     throw new AppUserError(message)
   }
 
@@ -568,25 +558,24 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
     startedAt: Date,
     previousServes: boolean,
     lastError: string | null,
-  ): Promise<string> {
-    const { deploys } = await viaEe('read the deploy record', () => ee.deploys(name))
+  ): Promise<Text> {
+    const { deploys } = await viaEe(text('website_ee_read_deploy_record'), () => ee.deploys(name))
     const last = deploys[0]
-    const keeps = previousServes ? ' The previous version keeps serving.' : ''
+    const keeps = previousServes ? text('website_err_deploy_keeps') : ''
     if (last?.status === 'failed' && last.error) {
       const retried = Date.parse(last.startedAt) >= startedAt.getTime() - 1000
-      const again = retried
-        ? ''
-        : ' This exact version and build settings failed before, so it was not retried: change the build settings or push a fix.'
-      return `${failureSentence(name, last)}${again}${keeps}`
+      const again = retried ? '' : text('website_err_deploy_not_retried')
+      return text('website_err_deploy_failure', { failure: failureText(name, last), again, keeps })
     }
-    if (lastError) return `${name} could not be deployed: ${sentence(firstLine(lastError))}${keeps}`
-    return `${name} did not go live and the server recorded no cause.${keeps} Ask the AI in the chat to look at the server's events for ${name}.`
+    if (lastError)
+      return text('website_err_deploy_could_not', { name, cause: sentence(firstLine(lastError)), keeps })
+    return text('website_err_deploy_no_cause', { name, keeps })
   }
 
   async function views(): Promise<{ services: ServiceView[]; status: EeStatus }> {
     const [rows, status] = await Promise.all([
       services.list(),
-      viaEe('read the server status', () => ee.status()),
+      viaEe(text('website_ee_read_status'), () => ee.status()),
     ])
     return {
       status,
@@ -611,35 +600,33 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
 
   async function mustService(name: string): Promise<Service> {
     const s = await services.get(name)
-    if (!s) throw new AppUserError(`There is no app called ${name}.`)
+    if (!s) throw new AppUserError(text('website_err_no_app', { name }))
     return s
   }
 
   /** The newest attempt ee recorded (optionally only one that started after `after`). */
   async function latestDeploy(name: string, after: Date | null): Promise<DeployStatus> {
-    const { deploys } = await viaEe('read the deploy record', () => ee.deploys(name))
+    const { deploys } = await viaEe(text('website_ee_read_deploy_record'), () => ee.deploys(name))
     const deploy =
       deploys.find((d) => !after || Date.parse(d.startedAt) >= after.getTime() - 1000) ?? null
     if (!deploy) return { deploy: null, lines: [] }
-    const { lines } = await viaEe('read the deploy log', () => ee.deployLog(deploy.id))
+    const { lines } = await viaEe(text('website_ee_read_deploy_log'), () => ee.deployLog(deploy.id))
     return { deploy, lines }
   }
 
   async function diagnose(userId: string, name: string, deployId: string): Promise<DiagnoseResult> {
-    const { deploy, lines } = await viaEe('read the deploy log', () => ee.deployLog(deployId))
-    if (deploy.workload !== name) throw new AppUserError(`That deploy isn't one of ${name}'s.`)
+    const { deploy, lines } = await viaEe(text('website_ee_read_deploy_log'), () => ee.deployLog(deployId))
+    if (deploy.workload !== name) throw new AppUserError(text('website_err_not_this_deploy', { name }))
     if (deploy.status !== 'failed') {
       throw new AppUserError(
-        deploy.status === 'live'
-          ? 'That deploy went live; there is nothing to diagnose.'
-          : 'That deploy is still running.',
+        deploy.status === 'live' ? text('website_err_diagnose_live') : text('website_err_diagnose_running'),
       )
     }
-    const status = await viaEe('read the server status', () => ee.status())
+    const status = await viaEe(text('website_ee_read_status'), () => ee.status())
     const w = status.workloads.find((x) => x.name === name)
     const source = w?.source.kind === 'git' ? w.source : null
     const repoContract = source
-      ? await viaEe("read the repo's ee.json", () =>
+      ? await viaEe(text('website_ee_read_ee_json'), () =>
           ee.sourceContract({ name: mirrorName(name), rev: source.rev }),
         )
       : null
@@ -648,7 +635,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
       contractSource === 'repo' ? (repoContract?.contract ?? null) : (w?.contract ?? null)
     const files = source
       ? (
-          await viaEe('list the repo files', () =>
+          await viaEe(text('website_ee_list_files'), () =>
             ee.sourceFiles({ name: mirrorName(name), rev: source.rev }),
           )
         ).files
@@ -698,7 +685,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
           // Only "ee is not there" becomes the explicit managed:false state (the
           // page says so); any other ee problem stays loud, in plain words.
           if (failureOf(err)?.kind !== 'unavailable')
-            await viaEe('read the server status', () => Promise.reject(err))
+            await viaEe(text('website_ee_read_status'), () => Promise.reject(err))
         }
         const site: SiteOverview = {
           publicHost: status?.settings.publicHost ?? null,
@@ -729,12 +716,12 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
           }
         }
         // What a build form can pick from (D16: nothing outside the catalog).
-        const catalog = await viaEe('read the catalog', () => ee.catalog())
+        const catalog = await viaEe(text('website_ee_read_catalog'), () => ee.catalog())
         const cards = await Promise.all(
           rows.map(async (s) => {
             const w = status.workloads.find((x) => x.name === s.name)
             const domains = status.routes.filter((r) => r.workload === s.name).map((r) => r.host)
-            const { deploys } = await viaEe(`read the deploys of ${s.name}`, () =>
+            const { deploys } = await viaEe(text('website_ee_read_deploys', { name: s.name }), () =>
               ee.deploys(s.name),
             )
             const last = deploys[0] ?? null
@@ -780,7 +767,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const { services: all, status } = await views()
         const view = all.find((s) => s.name === name)!
         const w = status.workloads.find((x) => x.name === name)
-        const { events } = await viaEe('read the deploy history', () => ee.events(name))
+        const { events } = await viaEe(text('website_ee_read_history'), () => ee.events(name))
         // ee's live workload is the truth while it lasts; the saved build
         // settings keep the page (and Redeploy) working when it's gone.
         const savedContract = svc.contract ? contractFromForm(svc.contract) : null
@@ -790,7 +777,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
           domains: status.routes.filter((r) => r.workload === name).map((r) => r.host),
           contractSource: w?.contract || savedContract ? 'form' : 'repo',
           contract: w?.contract ?? savedContract,
-          catalog: await viaEe('read the catalog', () => ee.catalog()),
+          catalog: await viaEe(text('website_ee_read_catalog'), () => ee.catalog()),
           mail: { enabled: svc.mailKeyId !== null },
           history: events
             .filter(
@@ -847,11 +834,11 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         } catch (err) {
           const failure = failureOf(err)
           if (failure?.kind === 'server' && failure.status === 404) {
-            throw new AppUserError(`Nothing of ${name} is live yet, so there are no logs.`, {
+            throw new AppUserError(text('website_err_no_logs', { name }), {
               cause: err,
             })
           }
-          return viaEe(`read the logs of ${name}`, () => Promise.reject(err))
+          return viaEe(text('website_ee_read_logs', { name }), () => Promise.reject(err))
         }
       },
     },
@@ -870,17 +857,18 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const repoName = i.repo ?? existing?.repoFullName
         const branch = i.branch ?? existing?.branch
         if (!repoName || !branch) {
-          throw new AppUserError('Pick the repo and branch first, then let AI fill this out.')
+          throw new AppUserError(text('website_err_suggest_pick_repo'))
         }
         const repo = await connectedRepo(repoName, branch)
         const fetchInput = await fetchInputFor(repo, i.name, mintToken)
-        const fetched = await viaEe(`fetch ${repo.fullName} (${branch}) from GitHub`, () =>
+        const fetched = await viaEe(text('website_ee_fetch', { repo: repo.fullName, branch }), () =>
           ee.fetchSource(fetchInput),
         )
-        return viaEe('read the repo', () =>
+        const locale = await toolLocale(ctx)
+        return viaEe(text('website_ee_read_repo'), () =>
           suggestContract(
             { ee, ...(deps.chat ? { chat: deps.chat } : {}) },
-            { userId: ctx.principal.id, mirror: mirrorName(i.name), rev: fetched.rev },
+            { userId: ctx.principal.id, mirror: mirrorName(i.name), rev: fetched.rev, locale },
           ),
         )
       },
@@ -924,7 +912,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const i = envSetInput.parse(input)
         refuseReserved(i.key)
         await mustService(i.name)
-        const out = await viaEe(`store ${i.key}`, () =>
+        const out = await viaEe(text('website_ee_store_var', { key: i.key }), () =>
           ee.setSecret({ workload: i.name, name: i.key, value: i.value, author }),
         )
         if (out.reconcileError)
@@ -945,7 +933,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const i = envKeyInput.parse(input)
         refuseReserved(i.key)
         await mustService(i.name)
-        const { value } = await viaEe(`read ${i.key}`, () =>
+        const { value } = await viaEe(text('website_ee_read_var', { key: i.key }), () =>
           ee.revealSecret({ workload: i.name, name: i.key, author }),
         )
         return { name: i.name, key: i.key, value }
@@ -966,7 +954,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const i = envKeyInput.parse(input)
         refuseReserved(i.key)
         await mustService(i.name)
-        const out = await viaEe(`delete ${i.key}`, () =>
+        const out = await viaEe(text('website_ee_delete_var', { key: i.key }), () =>
           ee.deleteSecret({ workload: i.name, name: i.key, author }),
         )
         if (out.reconcileError)
@@ -991,7 +979,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const { id, raw } = await mailKeys.mint({ userId: ctx.principal.id, name: `app:${name}` })
         let out: { reconcileError: string | null }
         try {
-          out = await viaEe('store the mail key', () =>
+          out = await viaEe(text('website_ee_store_mail_key'), () =>
             ee.setSecret({ workload: name, name: MAIL_KEY_ENV, value: raw, author }),
           )
         } catch (err) {
@@ -1040,9 +1028,9 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
         const author = requireHuman(ctx, 'website.app_remove')
         const { name } = nameInput.parse(input)
         const svc = await mustService(name)
-        const status = await viaEe('read the server status', () => ee.status())
+        const status = await viaEe(text('website_ee_read_status'), () => ee.status())
         if (status.workloads.some((w) => w.name === name)) {
-          await viaEe(`remove ${name}`, () => ee.removeApp({ name, author }))
+          await viaEe(text('website_ee_remove', { name }), () => ee.removeApp({ name, author }))
         }
         if (svc.mailKeyId) await mailKeys.revoke(svc.mailKeyId)
         await services.remove(name)
@@ -1068,7 +1056,7 @@ export function createAppTools(deps: AppToolDeps = {}): ToolDescriptor[] {
       permission: { roles: ['service'] },
       handler: async (ctx, input) => {
         if (ctx.principal.kind !== 'service') {
-          throw toolError('permission_denied', 'website.app_auto_deploy is reserved for the GitHub webhook')
+          throw toolError('permission_denied', websiteMessages.t('website_err_webhook_only', await toolLocale(ctx), { tool: 'website.app_auto_deploy' }))
         }
         const i = autoDeployInput.parse(input)
         // By GitHub's numeric id, so a renamed repo still deploys.

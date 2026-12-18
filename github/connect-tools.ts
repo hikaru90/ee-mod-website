@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import {
   principalRef as sdkPrincipalRef,
+  toolLocale,
   type GitHubAppApi,
+  type Locale,
   type GitHubAppRepo as Repo,
   type GitHubLastCommit as LastCommit,
   type ModuleEe,
@@ -21,6 +23,7 @@ import {
 import { WEBSITE_MODULE_ID } from '../manifest'
 import { asUserError as asUserErrorWith, GitHubUserError, plainGitHubApiMessage } from './plain-errors'
 import { parseGitHubRepo } from './repo-url'
+import { localizeError, renderText, text, type Text, type TextParam } from '../text'
 import {
   type ConnectedRepo,
   type ConnectedRepoStore,
@@ -58,12 +61,9 @@ export type GitHubConnectToolDeps = {
   requireHuman?: RequireHuman
 }
 
-export const EE_UNAVAILABLE_MESSAGE =
-  "Private repos need the server's deploy agent. This copy of Eigen Enterprise is not running on a server set up with ee, so it cannot hold a deploy key."
-export const KEY_NOT_ACCEPTED_MESSAGE =
-  "GitHub didn't accept the key yet — check it was added to this repo (Settings → Deploy keys)."
-const DEPLOY_KEY_LAST_COMMIT =
-  'Read through a deploy key; the latest commit shows once it is deployed.'
+export const EE_UNAVAILABLE_MESSAGE = text('website_err_gh_ee_unavailable')
+export const KEY_NOT_ACCEPTED_MESSAGE = text('website_err_gh_key_not_accepted')
+const DEPLOY_KEY_LAST_COMMIT = text('website_gh_deploy_key_last_commit')
 
 /**
  * GitHub answers 404 to any read of a repo this server cannot see: it is
@@ -75,7 +75,7 @@ export class RepoNotVisibleError extends GitHubUserError {
     readonly fullName: string,
     /** True when the GitHub App is installed: the repo has to be added to it on GitHub instead. */
     readonly appInstalled: boolean,
-    message: string,
+    message: string | Text,
     options?: { cause?: unknown },
   ) {
     super(message, options)
@@ -137,7 +137,7 @@ export type GitHubConnectStatus = {
 
 function parseOrFail(raw: string): { owner: string; repo: string } {
   const parsed = parseGitHubRepo(raw)
-  if (!parsed.ok) throw new GitHubUserError(parsed.message)
+  if (!parsed.ok) throw new GitHubUserError(parsed.text)
   return { owner: parsed.owner, repo: parsed.repo }
 }
 
@@ -153,7 +153,7 @@ const githubPage = (fullName: string) => `https://github.com/${fullName}`
 const removeKeyUrl = (fullName: string) => `${githubPage(fullName)}/settings/keys`
 
 /** ee failures in plain words; the original stays as `cause` for the server log. */
-async function viaEeWith<T>(failureOf: EeFailureOf, what: string, call: () => Promise<T>): Promise<T> {
+async function viaEeWith<T>(failureOf: EeFailureOf, what: Text, call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (err) {
@@ -161,12 +161,7 @@ async function viaEeWith<T>(failureOf: EeFailureOf, what: string, call: () => Pr
     if (failure?.kind === 'unavailable')
       throw new GitHubUserError(EE_UNAVAILABLE_MESSAGE, { cause: err })
     if (failure?.kind === 'server')
-      throw new GitHubUserError(
-        `The server's deploy agent could not ${what}. Try again; if it keeps happening, ask in the chat.`,
-        {
-          cause: err,
-        },
-      )
+      throw new GitHubUserError(text('website_err_ee_could_not', { what }), { cause: err })
     throw err
   }
 }
@@ -179,22 +174,23 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
   const apiFailureOf = deps.apiFailureOf ?? liveGitHubApiFailureOf
   const eeFailureOf = deps.eeFailureOf ?? liveEeFailureOf
   const requireHuman = deps.requireHuman ?? liveRequireHuman
-  const viaEe = <T,>(what: string, call: () => Promise<T>): Promise<T> => viaEeWith(eeFailureOf, what, call)
-  const asUserError: (err: unknown, what: string) => never = (err, what) => asUserErrorWith(apiFailureOf, err, what)
+  const viaEe = <T,>(what: Text, call: () => Promise<T>): Promise<T> => viaEeWith(eeFailureOf, what, call)
+  const asUserError: (err: unknown, what: TextParam) => never = (err, what) => asUserErrorWith(apiFailureOf, err, what)
   const isNotFound = (err: unknown) => apiFailureOf(err)?.status === 404
 
   /** Read-only check through ee: the branches, or the plain reason GitHub refused the key. */
   async function checkKey(
     fullName: string,
     keyId: string,
+    locale: Locale,
   ): Promise<{ ok: true; branches: string[] } | { ok: false; message: string }> {
-    const r = await viaEe('check the deploy key', () =>
+    const r = await viaEe(text('website_ee_check_key'), () =>
       ee.checkDeployKey(keyId, { repo: fullName }),
     )
     if (r.ok) return { ok: true, branches: r.branches }
     // ssh's own words stay in the server log only.
     console.error(`[website/github] deploy key ${keyId} for ${fullName} not accepted: ${r.detail}`)
-    return { ok: false, message: KEY_NOT_ACCEPTED_MESSAGE }
+    return { ok: false, message: renderText(KEY_NOT_ACCEPTED_MESSAGE, locale) }
   }
 
   async function status(): Promise<GitHubConnectStatus> {
@@ -219,7 +215,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         installationId: conn.installationId,
       }
     } catch (err) {
-      return asUserError(err, 'the GitHub App installation')
+      return asUserError(err, text('website_gh_what_installation'))
     }
   }
 
@@ -246,8 +242,8 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
             name,
             auth !== null,
             auth
-              ? `GitHub has no public repository ${name}, and the GitHub App cannot see it. If it is private, add it to the app on GitHub (Add more repos on GitHub).`
-              : `GitHub has no public repository ${name}. If it is private, connect it with a deploy key.`,
+              ? text('website_err_gh_not_visible_app', { name })
+              : text('website_err_gh_not_visible', { name }),
             { cause: err },
           )
         }
@@ -258,7 +254,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
     try {
       branches = await api.branches(owner, repo, token)
     } catch (err) {
-      asUserError(err, `the branches of ${found.full_name}`)
+      asUserError(err, text('website_gh_what_branches', { name: found.full_name }))
     }
     return {
       repoId: found.id,
@@ -272,21 +268,20 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
     }
   }
 
-  async function withLastCommit(rows: ConnectedRepo[]): Promise<ConnectedRepoView[]> {
+  async function withLastCommit(rows: ConnectedRepo[], locale: Locale): Promise<ConnectedRepoView[]> {
     const needsToken = rows.some((r) => r.authKind === 'github_app')
     let auth: Awaited<ReturnType<typeof installationAuth>> = null
     let authError: string | null = null
     if (needsToken) {
       try {
         auth = await installationAuth()
-        if (!auth)
-          authError =
-            'The GitHub App is not installed, so the last commit of a private repo cannot be read.'
+        if (!auth) authError = renderText(text('website_gh_app_not_installed'), locale)
       } catch (err) {
-        authError =
-          err instanceof GitHubUserError
-            ? err.message
-            : 'The GitHub App could not sign in to GitHub.'
+        if (!(err instanceof GitHubUserError)) authError = renderText(text('website_gh_app_sign_in_failed'), locale)
+        else {
+          localizeError(err, locale)
+          authError = err.message
+        }
       }
     }
     return Promise.all(
@@ -294,7 +289,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         const base = { ...r, createdAt: r.createdAt.toISOString() }
         const [owner, name] = r.fullName.split('/')
         if (r.authKind === 'deploy_key')
-          return { ...base, lastCommit: null, lastCommitError: DEPLOY_KEY_LAST_COMMIT }
+          return { ...base, lastCommit: null, lastCommitError: renderText(DEPLOY_KEY_LAST_COMMIT, locale) }
         if (r.visibility === 'private' && !auth)
           return { ...base, lastCommit: null, lastCommitError: authError }
         try {
@@ -311,7 +306,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
             return {
               ...base,
               lastCommit: null,
-              lastCommitError: plainGitHubApiMessage(failure, `the branch ${r.branch}`),
+              lastCommitError: plainGitHubApiMessage(failure, text('website_gh_what_branch', { branch: r.branch }), locale),
             }
           }
           throw err
@@ -329,9 +324,9 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
       auditClass: 'read',
       inputSchema: z.object({}).strict(),
       permission: { roles: ['admin', 'agent'] },
-      handler: async () => ({
+      handler: async (ctx) => ({
         github: await status(),
-        repos: await withLastCommit(await repos.list()),
+        repos: await withLastCommit(await repos.list(), await toolLocale(ctx)),
       }),
     },
     {
@@ -345,14 +340,12 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
       handler: async () => {
         const auth = await installationAuth()
         if (!auth)
-          throw new GitHubUserError(
-            'GitHub is not connected yet. Connect GitHub first, then install the app on your repositories.',
-          )
+          throw new GitHubUserError(text('website_err_gh_not_connected'))
         let list: Repo[]
         try {
           list = await api.installationRepos(auth.token)
         } catch (err) {
-          asUserError(err, 'the repositories of the GitHub App')
+          asUserError(err, text('website_gh_what_app_repos'))
         }
         return list.map((r) => ({
           repoId: r.id,
@@ -389,10 +382,10 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         if (i.auth?.kind === 'deploy_key') {
           const { owner, repo } = parseOrFail(i.repo)
           const fullName = `${owner}/${repo}`
-          const checked = await checkKey(fullName, i.auth.keyId)
-          if (!checked.ok) throw new GitHubUserError(checked.message)
+          const checked = await checkKey(fullName, i.auth.keyId, 'en')
+          if (!checked.ok) throw new GitHubUserError(KEY_NOT_ACCEPTED_MESSAGE)
           if (!checked.branches.includes(i.branch))
-            throw new GitHubUserError(`${fullName} has no branch named “${i.branch}”.`)
+            throw new GitHubUserError(text('website_err_gh_no_branch', { repo: fullName, branch: i.branch }))
           row = {
             repoId: null,
             fullName,
@@ -408,7 +401,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         } else {
           const found = await inspect(i.repo)
           if (!found.branches.includes(i.branch)) {
-            throw new GitHubUserError(`${found.fullName} has no branch named “${i.branch}”.`)
+            throw new GitHubUserError(text('website_err_gh_no_branch', { repo: found.fullName, branch: i.branch }))
           }
           row = {
             repoId: found.repoId,
@@ -427,7 +420,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
           return await repos.add(row)
         } catch (err) {
           if (err instanceof RepoAlreadyConnectedError) {
-            throw new GitHubUserError(`${row.fullName} (${i.branch}) is already connected.`, {
+            throw new GitHubUserError(text('website_err_gh_already_connected', { repo: row.fullName, branch: i.branch }), {
               cause: err,
             })
           }
@@ -454,19 +447,19 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         const match = connected.find(
           (r) => r.fullName.toLowerCase() === fullName.toLowerCase() && r.branch === i.branch,
         )
-        if (!match) throw new GitHubUserError(`${fullName} (${i.branch}) is not connected.`)
+        if (!match) throw new GitHubUserError(text('website_err_gh_not_connected_repo', { repo: fullName, branch: i.branch }))
         let keyDeleted = false
         if (match.authKind === 'deploy_key' && match.deployKeyId) {
           const author = requireHuman(ctx, 'website.github_disconnect_repo')
           const keyId = match.deployKeyId
           const shared = connected.some((r) => r !== match && r.deployKeyId === keyId)
           if (!shared) {
-            await viaEe('delete the deploy key', () => ee.deleteDeployKey(keyId, { author }))
+            await viaEe(text('website_ee_delete_key'), () => ee.deleteDeployKey(keyId, { author }))
             keyDeleted = true
           }
         }
         const removed = await repos.remove(match.fullName, match.branch)
-        if (!removed) throw new GitHubUserError(`${fullName} (${i.branch}) is not connected.`)
+        if (!removed) throw new GitHubUserError(text('website_err_gh_not_connected_repo', { repo: fullName, branch: i.branch }))
         return {
           ...removed,
           createdAt: removed.createdAt.toISOString(),
@@ -489,7 +482,7 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         const author = requireHuman(ctx, 'website.github_deploy_key_create')
         const { owner, repo } = parseOrFail(deployKeyCreateInput.parse(input).repo)
         const fullName = `${owner}/${repo}`
-        const key = await viaEe('create a deploy key', () =>
+        const key = await viaEe(text('website_ee_create_key'), () =>
           ee.createDeployKey({ repo: fullName, author }),
         )
         return {
@@ -508,10 +501,10 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
       auditClass: 'read',
       inputSchema: deployKeyCheckInput,
       permission: { roles: ['admin', 'agent'] },
-      handler: async (_ctx, input) => {
+      handler: async (ctx, input) => {
         const i = deployKeyCheckInput.parse(input)
         const { owner, repo } = parseOrFail(i.repo)
-        return checkKey(`${owner}/${repo}`, i.keyId)
+        return checkKey(`${owner}/${repo}`, i.keyId, await toolLocale(ctx))
       },
     },
     {
@@ -531,10 +524,8 @@ export function createGitHubConnectTools(deps: GitHubConnectToolDeps = {}): Tool
         const { owner, repo } = parseOrFail(i.repo)
         const user = (await repos.list()).find((r) => r.deployKeyId === i.keyId)
         if (user)
-          throw new GitHubUserError(
-            `${user.fullName} (${user.branch}) uses this key. Disconnect it instead.`,
-          )
-        await viaEe('delete the deploy key', () => ee.deleteDeployKey(i.keyId, { author }))
+          throw new GitHubUserError(text('website_err_gh_key_in_use', { repo: user.fullName, branch: user.branch }))
+        await viaEe(text('website_ee_delete_key'), () => ee.deleteDeployKey(i.keyId, { author }))
         return { ok: true as const, removeKeyUrl: removeKeyUrl(`${owner}/${repo}`) }
       },
     },

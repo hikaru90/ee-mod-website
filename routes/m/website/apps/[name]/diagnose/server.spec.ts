@@ -13,7 +13,7 @@ const { holder } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../../../../../../page-auth', () => ({ requireAdmin: async (u: unknown) => u }))
+vi.mock('../../../../../../page-auth', () => ({ requireAdmin: async (e: { locals: { user: unknown } }) => e.locals.user }))
 
 import { POST } from './+server'
 
@@ -68,7 +68,7 @@ async function failedDeploy(name: string): Promise<string> {
     branch: 'main',
     kind: 'web',
     contract: formContract,
-  })
+  }, 'en')
   await job.done
   return job.id
 }

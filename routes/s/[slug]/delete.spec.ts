@@ -15,9 +15,9 @@ vi.mock('../../../store', () => ({
 }))
 vi.mock('../../../page-auth', () => ({
   isAdmin: isUserAdminMock,
-  requireAdmin: async (u: unknown) => {
-    if (!u) throw new Error('not signed in')
-    return u
+  requireAdmin: async (e: { locals: { user: unknown } }) => {
+    if (!e.locals.user) throw new Error('not signed in')
+    return e.locals.user
   },
 }))
 vi.mock('../../../live', async (original) => ({ ...(await original<object>()), ownerRun: ownerRunMock }))

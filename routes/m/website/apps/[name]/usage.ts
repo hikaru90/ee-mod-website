@@ -1,4 +1,4 @@
-import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import type { Locale, PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 import type { AppUsage } from '../../../../../apps/usage-tools'
 import { ownerRun } from '../../../../../live'
 import { appErrorReport } from '../../../../../apps/app-errors'
@@ -7,6 +7,7 @@ import { appErrorReport } from '../../../../../apps/app-errors'
 export async function loadUsage(
   user: Parameters<typeof ownerRun>[0],
   name: string,
+  locale: Locale,
 ): Promise<{ usage: AppUsage | null; usageError: ErrorReport | null }> {
   try {
     return {
@@ -17,6 +18,7 @@ export async function loadUsage(
     return {
       usage: null,
       usageError: appErrorReport(err, {
+        locale,
         attempted: `Reading the usage of ${name}`,
         tool: 'website.app_usage',
         input: { name },

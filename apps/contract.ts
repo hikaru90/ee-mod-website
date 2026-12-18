@@ -8,7 +8,8 @@ import { z } from 'zod'
  * catalog gap (D16): an eigen change, not a container.
  */
 
-import type { EeAppContract, EeCatalog, EeRepoContract } from 'eigen-sdk/official'
+import type { EeAppContract, EeCatalog, EeRepoContract, Locale } from 'eigen-sdk/official'
+import { keyed, renderText, text, textOf, type Text } from '../text'
 
 export type AppContract = EeAppContract
 export type Catalog = EeCatalog
@@ -16,9 +17,11 @@ export type RepoContract = EeRepoContract
 
 /** A plain sentence for the owner (and for the agent to relay); detail stays in `cause`. */
 export class AppUserError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
+  /** A catalog text (translated at the boundary, text.ts), or a sentence that is already final. */
+  constructor(message: string | Text, options?: { cause?: unknown }) {
+    super(typeof message === 'string' ? message : '', options)
     this.name = 'AppUserError'
+    if (typeof message !== 'string') keyed(this, message)
   }
 }
 
@@ -26,7 +29,7 @@ export class CatalogGapUserError extends AppUserError {
   readonly code = 'catalog_gap'
   constructor(
     readonly missing: string[],
-    message: string,
+    message: string | Text,
   ) {
     super(message)
     this.name = 'CatalogGapUserError'
@@ -65,41 +68,46 @@ export type ContractForm = z.input<typeof contractFormSchema>
 /** Characters that only mean something to a shell; ee runs argv, so they would be passed literally. */
 const SHELL_SYNTAX = /[;&|<>`$\\(){}]/
 
-function argv(label: string, raw: string): string[] {
+/** Which command a sentence is about (its words are the catalog's). */
+export type CommandLabel = 'install' | 'build' | 'start'
+const LABEL: Record<CommandLabel, Text> = {
+  install: text('website_err_label_install'),
+  build: text('website_err_label_build'),
+  start: text('website_err_label_start'),
+}
+
+function argv(label: CommandLabel, raw: string): string[] {
   if (/["']/.test(raw)) {
-    throw new AppUserError(
-      `The ${label} can't contain quotes: each word is passed to the program as it is.`,
-    )
+    throw new AppUserError(text('website_err_cmd_quotes', { label: LABEL[label] }))
   }
   if (SHELL_SYNTAX.test(raw)) {
-    throw new AppUserError(
-      `The ${label} is run directly, not through a shell, so it can't use ; & | < > $ or brackets. Use one plain command.`,
-    )
+    throw new AppUserError(text('website_err_cmd_shell', { label: LABEL[label] }))
   }
   return raw.split(/\s+/).filter(Boolean)
 }
 
 /** Why ee could not run this command as argv, in plain words; null when it can. */
-export function commandProblem(label: string, raw: string): string | null {
+export function commandProblem(label: CommandLabel, raw: string, locale: Locale): string | null {
   try {
     argv(label, raw)
     return null
   } catch (err) {
-    if (err instanceof AppUserError) return err.message
+    const t = textOf(err)
+    if (t) return renderText(t, locale)
     throw err
   }
 }
 
 export function contractFromForm(input: ContractForm): AppContract {
   const f = contractFormSchema.parse(input)
-  const steps: Array<[string, string]> = [
-    ['install command', f.install],
-    ['build command', f.build],
+  const steps: Array<[CommandLabel, string]> = [
+    ['install', f.install],
+    ['build', f.build],
   ]
   const build = steps.filter(([, c]) => c !== '').map(([label, c]) => argv(label, c))
   if (f.runtime === 'static') {
     if (!f.staticDir)
-      throw new AppUserError('A static site needs the folder to serve (for example dist).')
+      throw new AppUserError(text('website_err_static_dir'))
     return {
       runtime: 'static',
       build,
@@ -110,14 +118,14 @@ export function contractFromForm(input: ContractForm): AppContract {
       capabilities: [],
     }
   }
-  if (!f.nodeVersion) throw new AppUserError('Pick the Node.js version.')
+  if (!f.nodeVersion) throw new AppUserError(text('website_err_node_version'))
   if (!f.start)
-    throw new AppUserError('A Node.js app needs a start command (for example: node index.js).')
+    throw new AppUserError(text('website_err_node_start'))
   return {
     runtime: 'node',
     node: f.nodeVersion,
     build,
-    start: argv('start command', f.start),
+    start: argv('start', f.start),
     preStart: [],
     health: f.health,
     ...(f.portEnv ? { portEnv: f.portEnv } : {}),
@@ -135,9 +143,10 @@ export function gapError(missing: string[], catalog: Catalog): CatalogGapUserErr
   const offered = catalog.runtimes.node.map((v) => `Node.js ${v}`).join(', ')
   return new CatalogGapUserError(
     missing,
-    `This app needs ${missing.map(describeMissing).join(', ')}, which this server doesn't provide yet ` +
-      `(it provides ${offered || 'no Node.js'}, and static sites). Adding it is a change to Eigen itself, not a container — ` +
-      'ask for it in the chat, or switch the app to a provided version.',
+    text('website_err_catalog_gap', {
+      missing: missing.map(describeMissing).join(', '),
+      offered: offered || text('website_err_no_node'),
+    }),
   )
 }
 
@@ -167,7 +176,9 @@ export function resolveContract(i: {
   if (i.repo.present) {
     if (i.repo.error || !i.repo.contract) {
       throw new AppUserError(
-        `The repo's ee.json can't be used: ${i.repo.error ?? 'it is empty'}. Fix it in the repo and deploy again.`,
+        i.repo.error
+          ? text('website_err_ee_json_bad', { error: i.repo.error })
+          : text('website_err_ee_json_empty'),
       )
     }
     if (i.repo.gap && i.repo.gap.length > 0) throw gapError(i.repo.gap, i.catalog)
@@ -175,9 +186,7 @@ export function resolveContract(i: {
   }
   const contract = i.form ? contractFromForm(i.form) : i.stored
   if (!contract) {
-    throw new AppUserError(
-      'This repo has no ee.json, so Eigen needs to know how to build and start it. Fill in the build form (runtime, install, start, health path).',
-    )
+    throw new AppUserError(text('website_err_no_ee_json'))
   }
   const missing = catalogGaps(contract, i.catalog)
   if (missing.length > 0) throw gapError(missing, i.catalog)
@@ -187,9 +196,7 @@ export function resolveContract(i: {
 /** The build form's terms for a stored contract (to apply a suggested change and redeploy). */
 export function formFromContract(c: AppContract): ContractForm {
   if (c.build.length > 2) {
-    throw new AppUserError(
-      'This app has more than an install and a build step, so a change has to be made in the build form itself.',
-    )
+    throw new AppUserError(text('website_err_too_many_steps'))
   }
   return {
     runtime: c.runtime,

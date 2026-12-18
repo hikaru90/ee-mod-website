@@ -1,4 +1,5 @@
-import { pageHost, toolErrorCode, toolErrorDetails, type PageErrorReport } from 'eigen-sdk/official'
+import { pageHost, toolErrorCode, toolErrorDetails, type Locale, type PageErrorReport } from 'eigen-sdk/official'
+import { localizeError, renderText, text, type Text } from '../text'
 import { AppUserError } from './contract'
 
 /**
@@ -7,61 +8,75 @@ import { AppUserError } from './contract'
  * The owner's click itself runs through the SDK's `pageActions().runAsClick` (live.ts ownerRun).
  */
 
-const APP_NAME = 'Check the app name: lowercase letters, digits and dashes, 2 to 31 long.'
-const DOMAIN =
-  'Check the domain: enter just the host name, like shop.example.com (no https:// and no /).'
-const ENV_NAME = 'Check the variable name: CAPITALS, digits and _, like API_KEY.'
+const APP_NAME = text('website_hint_app_name')
+const DOMAIN = text('website_hint_domain')
+const ENV_NAME = text('website_hint_env_name')
 
 /** Per tool, the owner's sentence for each rejected field (keyed by the input's top-level key). */
-const FIELD_HINTS: Record<string, Record<string, string>> = {
+const FIELD_HINTS: Record<string, Record<string, Text>> = {
   'website.app_deploy': {
     name: APP_NAME,
-    repo: 'Check the repository: owner/name, like kindred/site.',
-    branch: 'Check the branch name.',
+    repo: text('website_hint_repo'),
+    branch: text('website_hint_branch'),
     host: DOMAIN,
-    hosts:
-      'Check the domains: host names separated by commas, like shop.example.com, www.shop.example.com (no https:// and no /).',
-    contract: 'Check the build form.',
+    hosts: text('website_hint_hosts'),
+    contract: text('website_hint_contract'),
   },
   'website.app_domain_set': { name: APP_NAME, host: DOMAIN },
   'website.app_env_set': {
     name: APP_NAME,
     key: ENV_NAME,
-    value: 'Check the value: 1 to 16384 characters.',
+    value: text('website_hint_env_value'),
   },
-  'substrate.secret_set': { name: ENV_NAME, value: 'Check the secret value.' },
+  'substrate.secret_set': { name: ENV_NAME, value: text('website_hint_secret_value') },
 }
 
 /** The first rejected field, named — never "some of what was entered" when the field is known. */
-function invalidInputMessage(err: unknown): string {
+function invalidInputMessage(err: unknown, locale: Locale): string {
   const details = toolErrorDetails(err)
   const tool = details?.tool
   const issues = details?.issues
   const first = Array.isArray(issues) ? (issues[0] as { path?: unknown }) : null
   const key = typeof first?.path === 'string' ? first.path.split('.')[0]! : null
   const hint = typeof tool === 'string' && key ? FIELD_HINTS[tool]?.[key] : undefined
-  return hint ?? 'Some of what was entered is not valid. Check it and try again.'
+  return renderText(hint ?? text('website_hint_invalid'), locale)
 }
 
-/** code ↔ harness ↔ user: a plain sentence for the page; details go to the server log. */
-export function plainAppMessage(err: unknown): string {
+/** The build form's fields, each with the owner's sentence when it is refused (contractFormSchema). */
+const CONTRACT_HINTS: Record<string, Text> = {
+  nodeVersion: text('website_hint_node_version'),
+  health: text('website_hint_health'),
+  portEnv: text('website_hint_port_env'),
+  staticDir: text('website_hint_static_dir'),
+}
+
+/** A refused build form's first issue, as the owner's sentence for that field (by its path). */
+export function contractIssueMessage(issue: { path: PropertyKey[] } | undefined, locale: Locale): string {
+  const field = issue ? String(issue.path[0] ?? '') : ''
+  return renderText(CONTRACT_HINTS[field] ?? text('website_hint_contract'), locale)
+}
+
+/** code ↔ harness ↔ user: a plain sentence for the page, in the reader's language; details go to the server log. */
+export function plainAppMessage(err: unknown, locale: Locale): string {
+  localizeError(err, locale)
   if (err instanceof AppUserError) return err.message
   const code = toolErrorCode(err)
-  if (code === 'permission_denied') return 'Only an admin can do this.'
-  if (code === 'invalid_input') return invalidInputMessage(err)
-  if (code === 'approval_required') return 'This is waiting for your approval in the chat.'
-  return 'Something went wrong while deploying. Try again; if it keeps happening, ask in the chat.'
+  if (code === 'permission_denied') return renderText(text('website_err_admin_only'), locale)
+  if (code === 'invalid_input') return invalidInputMessage(err, locale)
+  if (code === 'approval_required') return renderText(text('website_err_awaiting_approval'), locale)
+  return renderText(text('website_err_deploy_generic'), locale)
 }
 
 /**
  * The one error shape for a website/apps failure: `plainAppMessage`'s sentence
- * for the owner plus the agent report (tool, redacted input, code, details).
+ * (in `locale`, the reader's) for the owner plus the agent report (tool, redacted input, code, details).
  */
 export function appErrorReport(
   err: unknown,
-  ctx: { attempted: string; tool: string; input?: unknown },
+  ctx: { attempted: string; tool: string; input?: unknown; locale: Locale },
 ): PageErrorReport {
-  return pageHost().errorReport(err, { ...ctx, plain: plainAppMessage })
+  const { locale, ...report } = ctx
+  return pageHost().errorReport(err, { ...report, plain: (e) => plainAppMessage(e, locale) })
 }
 
 export function logAppFailure(tool: string, err: unknown): void {

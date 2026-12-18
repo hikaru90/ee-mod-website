@@ -1,3 +1,4 @@
+import type { Locale } from 'eigen-sdk/official'
 import type { DeployStatus } from './tools'
 import { ownerRun } from '../live'
 import { appErrorReport, logAppFailure } from './app-errors'
@@ -19,6 +20,7 @@ import {
 export function startOwnerDeploy(
   user: { id: string },
   input: { name: string } & Record<string, unknown>,
+  locale: Locale,
 ): DeployJob {
   return deployJobs.start(
     input.name,
@@ -29,6 +31,7 @@ export function startOwnerDeploy(
         attempted: `Deploying the app ${input.name}`,
         tool: 'website.app_deploy',
         input,
+        locale,
       })
     },
   )
@@ -50,7 +53,7 @@ export async function jobProgress(user: { id: string }, job: DeployJob): Promise
 }
 
 /** The last attempt ee recorded, shaped like progress (the detail page shows it on load). */
-export function lastAttempt(name: string, status: DeployStatus): DeployProgress | null {
+export function lastAttempt(name: string, status: DeployStatus, locale: Locale): DeployProgress | null {
   const d = status.deploy
   if (!d) return null
   return {
@@ -60,7 +63,7 @@ export function lastAttempt(name: string, status: DeployStatus): DeployProgress 
     stage: d.stage,
     stages: d.stages,
     failedStage: d.status === 'failed' ? failedStageOf(d) : null,
-    error: d.status === 'failed' ? failureSentence(name, d) : null,
+    error: d.status === 'failed' ? failureSentence(name, d, locale) : null,
     agent: d.status === 'failed' ? deployFailureAgent(name, d) : null,
     deployId: d.id,
     lines: status.lines,

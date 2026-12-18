@@ -1,12 +1,13 @@
 import type { DeployProgress } from '../../../../../apps/deploy-jobs'
 import type { DeployStatus, ServiceView } from '../../../../../apps/tools'
 import { error, fail, redirect } from '@sveltejs/kit'
-import { pageRefusal as refusalReport, type EeStatusView as EeStatus, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import { pageRefusal as refusalReport, readerLocale, type EeStatusView as EeStatus, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { addressesShowing } from '../../../../../addresses'
 import { ownerRun } from '../../../../../live'
 import { requireAdmin } from '../../../../../page-auth'
-import { appErrorReport, logAppFailure, plainAppMessage } from '../../../../../apps/app-errors'
+import { appErrorReport, contractIssueMessage, logAppFailure, plainAppMessage } from '../../../../../apps/app-errors'
+import { websiteMessages as m } from '../../../../../messages'
 import {
   contractFormSchema,
   type AppContract,
@@ -40,7 +41,8 @@ export type AppDetail = ServiceView & {
 type SubstrateView = ({ managed: true } & EeStatus) | { managed: false; reason: string }
 
 export const load = (async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
   const name = event.params.name
   let app: AppDetail
   try {
@@ -48,8 +50,9 @@ export const load = (async (event) => {
   } catch (err) {
     logAppFailure('website.app_get', err)
     error(404, {
-      message: plainAppMessage(err),
+      message: plainAppMessage(err, locale),
       agent: appErrorReport(err, {
+          locale,
         attempted: `Opening the app ${name}`,
         tool: 'website.app_get',
         input: { name },
@@ -62,6 +65,7 @@ export const load = (async (event) => {
     logs = (await ownerRun<{ lines: string[] }>(user, 'website.app_logs', { name })).lines
   } catch (err) {
     logsError = appErrorReport(err, {
+          locale,
       attempted: `Reading the logs of ${name}`,
       tool: 'website.app_logs',
       input: { name },
@@ -73,6 +77,7 @@ export const load = (async (event) => {
     lastDeploy = lastAttempt(
       name,
       await ownerRun<DeployStatus>(user, 'website.app_deploy_status', { name }),
+      locale,
     )
   } catch (err) {
     logAppFailure('website.app_deploy_status', err)
@@ -86,6 +91,7 @@ export const load = (async (event) => {
     : []
   const { addresses, addressesError } = await addressesShowing(
     user,
+    locale,
     `the app ${name}`,
     (shows) => shows.kind === 'app' && shows.app === name,
   )
@@ -95,7 +101,7 @@ export const load = (async (event) => {
     addressesError,
     logs,
     logsError,
-    ...(await loadUsage(user, name)),
+    ...(await loadUsage(user, name, locale)),
     lastDeploy,
     nodeVersions: app.catalog.runtimes.node,
     contractFields: contractFields(app.contract),
@@ -110,7 +116,8 @@ const field = (f: FormData, name: string) => String(f.get(name) ?? '').trim()
 
 export const actions = {
   deploy: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     // The build form, when the owner opened it to edit the contract for this redeploy.
     const contract = formContract(await event.request.formData())
     if (contract) {
@@ -118,7 +125,7 @@ export const actions = {
       if (!checked.success) {
         return fail(400, {
           action: 'deploy' as const,
-          ...refusalReport(checked.error.issues[0]?.message ?? 'Check the build form.', {
+          ...refusalReport(contractIssueMessage(checked.error.issues[0], locale), {
             attempted: `Redeploying ${event.params.name} with an edited build form`,
             input: { contract },
             cause: checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
@@ -130,14 +137,19 @@ export const actions = {
       }
     }
     // In the background: the page follows the job (stage + live log) from the submit handler.
-    const job = startOwnerDeploy(user, {
-      name: event.params.name,
-      ...(contract ? { contract } : {}),
-    })
+    const job = startOwnerDeploy(
+      user,
+      {
+        name: event.params.name,
+        ...(contract ? { contract } : {}),
+      },
+      locale,
+    )
     return { action: 'deploy' as const, jobId: job.id, name: event.params.name }
   },
   env: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const f = await event.request.formData()
     const key = field(f, 'key')
     try {
@@ -150,14 +162,15 @@ export const actions = {
         action: 'env' as const,
         ok: true,
         message: out.applied
-          ? `Saved ${key}. The app restarted with it.`
-          : `Saved ${key}, but the app didn't restart cleanly with it — see the deploy history.`,
+          ? m.t('website_ok_env_saved', locale, { key })
+          : m.t('website_ok_env_saved_unclean', locale, { key }),
       }
     } catch (err) {
       logAppFailure('website.app_env_set', err)
       return fail(400, {
         action: 'env' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Saving the variable ${key} for ${event.params.name}`,
           tool: 'website.app_env_set',
           input: { name: event.params.name, key, value: String(f.get('value') ?? '') },
@@ -166,7 +179,8 @@ export const actions = {
     }
   },
   envReveal: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const key = field(await event.request.formData(), 'key')
     try {
       const out = await ownerRun<{ value: string }>(user, 'website.app_env_reveal', {
@@ -179,6 +193,7 @@ export const actions = {
       return fail(400, {
         action: 'envReveal' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Showing the variable ${key} of ${event.params.name}`,
           tool: 'website.app_env_reveal',
           input: { name: event.params.name, key },
@@ -187,7 +202,8 @@ export const actions = {
     }
   },
   envDelete: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const key = field(await event.request.formData(), 'key')
     try {
       const out = await ownerRun<{ applied: boolean }>(user, 'website.app_env_delete', {
@@ -198,14 +214,15 @@ export const actions = {
         action: 'envDelete' as const,
         ok: true,
         message: out.applied
-          ? `Deleted ${key}. The app restarted without it.`
-          : `Deleted ${key}, but the app didn't restart cleanly without it — see the deploy history.`,
+          ? m.t('website_ok_env_deleted', locale, { key })
+          : m.t('website_ok_env_deleted_unclean', locale, { key }),
       }
     } catch (err) {
       logAppFailure('website.app_env_delete', err)
       return fail(400, {
         action: 'envDelete' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Deleting the variable ${key} of ${event.params.name}`,
           tool: 'website.app_env_delete',
           input: { name: event.params.name, key },
@@ -214,7 +231,8 @@ export const actions = {
     }
   },
   secretSet: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const f = await event.request.formData()
     const name = field(f, 'name')
     try {
@@ -226,13 +244,14 @@ export const actions = {
       return {
         action: 'secretSet' as const,
         ok: true,
-        message: `Saved ${name} as a secret. The app gets it sealed; the value is never shown again.`,
+        message: m.t('website_ok_secret_saved', locale, { name }),
       }
     } catch (err) {
       logAppFailure('substrate.secret_set', err)
       return fail(400, {
         action: 'secretSet' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Saving the secret ${name} for ${event.params.name}`,
           tool: 'substrate.secret_set',
           input: { workload: event.params.name, name, value: String(f.get('value') ?? '') },
@@ -241,7 +260,8 @@ export const actions = {
     }
   },
   remove: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     try {
       await ownerRun(user, 'website.app_remove', { name: event.params.name })
     } catch (err) {
@@ -249,6 +269,7 @@ export const actions = {
       return fail(400, {
         action: 'remove' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Removing the app ${event.params.name}`,
           tool: 'website.app_remove',
           input: { name: event.params.name },
@@ -258,7 +279,8 @@ export const actions = {
     redirect(303, '/m/website')
   },
   mailEnable: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     try {
       const out = await ownerRun<{ applied: boolean }>(user, 'website.app_mail_enable', {
         name: event.params.name,
@@ -266,15 +288,14 @@ export const actions = {
       return {
         action: 'mailEnable' as const,
         ok: true,
-        message: out.applied
-          ? 'Email is on. The app is being rebuilt with its key; that takes a few minutes. Hand the how-to below to whoever builds the app.'
-          : "Email is on, but the app didn't rebuild cleanly with its key — see the deploy history.",
+        message: out.applied ? m.t('website_ok_mail_on', locale) : m.t('website_ok_mail_on_unclean', locale),
       }
     } catch (err) {
       logAppFailure('website.app_mail_enable', err)
       return fail(400, {
         action: 'mailEnable' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Allowing ${event.params.name} to send email`,
           tool: 'website.app_mail_enable',
           input: { name: event.params.name },
@@ -283,19 +304,21 @@ export const actions = {
     }
   },
   mailDisable: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     try {
       await ownerRun(user, 'website.app_mail_disable', { name: event.params.name })
       return {
         action: 'mailDisable' as const,
         ok: true,
-        message: "Email is off. The app's key is revoked; its next send is refused.",
+        message: m.t('website_ok_mail_off', locale),
       }
     } catch (err) {
       logAppFailure('website.app_mail_disable', err)
       return fail(400, {
         action: 'mailDisable' as const,
         ...appErrorReport(err, {
+          locale,
           attempted: `Stopping ${event.params.name} from sending email`,
           tool: 'website.app_mail_disable',
           input: { name: event.params.name },

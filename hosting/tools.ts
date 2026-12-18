@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { ModuleEe, ServerPoolStats, ToolDescriptor } from 'eigen-sdk/official'
 import { hostnameSchema } from 'eigen-sdk/official/hostname'
 import { AppUserError } from '../apps/contract'
+import { text } from '../text'
 import { liveEe, liveEeFailureOf, liveRequireHuman, liveServer, type EeFailureOf, type RequireHuman } from '../live'
 
 /**
@@ -179,9 +180,7 @@ export function createSubstrateTools(deps: SubstrateToolDeps = {}): ToolDescript
         const author = requireHuman(ctx, 'substrate.secret_set')
         const i = secretSetInput.parse(input)
         if (i.name === 'EE_API_KEY' || i.name === 'EE_API_URL') {
-          throw new AppUserError(
-            `${i.name} is set by the server itself. To let the app send email, use its "Allow this app to send email" switch.`,
-          )
+          throw new AppUserError(text('website_err_secret_reserved', { name: i.name }))
         }
         const r = await client.setSecret({ ...i, author })
         return { ok: true, name: i.name, workload: i.workload, reconcileError: r.reconcileError }

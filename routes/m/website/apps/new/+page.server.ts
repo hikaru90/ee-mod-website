@@ -6,12 +6,13 @@ import type {
 } from '../../../../../github/connect-tools'
 import { randomBytes } from 'node:crypto'
 import { fail, redirect } from '@sveltejs/kit'
-import { pageRefusal as refusalReport, type EeCatalog as Catalog, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import { pageRefusal as refusalReport, readerLocale, type Locale, type EeCatalog as Catalog, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { githubErrorReport as githubErrorReportWith } from '../../../../../github/plain-errors'
 import { liveGitHubApiFailureOf, ownerRun } from '../../../../../live'
 import { requireAdmin } from '../../../../../page-auth'
-import { appErrorReport, logAppFailure } from '../../../../../apps/app-errors'
+import { appErrorReport, contractIssueMessage, logAppFailure } from '../../../../../apps/app-errors'
+import { websiteMessages as m } from '../../../../../messages'
 import { contractFormSchema } from '../../../../../apps/contract'
 import { settleBriefly, startOwnerDeploy } from '../../../../../apps/deploy-runner'
 import { appSlug, freeName } from '../../../../../apps/host'
@@ -21,7 +22,10 @@ import { parseGitHubRepo } from '../../../../../github/repo-url'
 import { formContract } from '../form'
 
 /** The one error shape for a GitHub failure (GitHub API failures read through ctx.github.app). */
-const githubErrorReport = (err: unknown, ctx: { attempted: string; tool?: string; input?: unknown }): ErrorReport =>
+const githubErrorReport = (
+  err: unknown,
+  ctx: { attempted: string; tool?: string; input?: unknown; locale: Locale },
+): ErrorReport =>
   githubErrorReportWith(liveGitHubApiFailureOf, err, ctx)
 
 const SETTLE_MS = 1500
@@ -60,7 +64,8 @@ type SubstrateStatus =
   { managed: true; settings: { consoleHost: string } } | { managed: false; reason: string }
 
 export const load = (async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+  const locale = await readerLocale(event)
   const listed = await ownerRun<{ github: GitHubConnectStatus; repos: ConnectedRepoView[] }>(
     user,
     'website.github_list_repos',
@@ -82,6 +87,7 @@ export const load = (async (event) => {
   } catch (err) {
     logAppFailure('website.app_list', err)
     appsError = appErrorReport(err, {
+      locale,
       attempted: 'Listing the apps',
       tool: 'website.app_list',
       input: {},
@@ -99,6 +105,7 @@ export const load = (async (event) => {
     } catch (err) {
       logAppFailure('website.github_available_repos', err)
       availableError = githubErrorReport(err, {
+        locale,
         attempted: 'Listing the repositories the GitHub App can see',
         tool: 'website.github_available_repos',
         input: {},
@@ -181,7 +188,8 @@ const keysPage = (repo: string) => ({
 export const actions = {
   /** Read a repo (link or owner/name) as GitHub sees it: visibility decides the next step. */
   inspect: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const repo = field(await event.request.formData(), 'repo')
     try {
       const inspected = await ownerRun<InspectedRepo>(user, 'website.github_inspect_repo', { repo })
@@ -201,6 +209,7 @@ export const actions = {
         repo,
         ...(keyPath ? { keyPath: true as const } : {}),
         ...githubErrorReport(err, {
+          locale,
           attempted: `Reading the repository ${repo}`,
           tool: 'website.github_inspect_repo',
           input: { repo },
@@ -211,7 +220,8 @@ export const actions = {
 
   /** Step 1 of the private flow: ee makes a read-only key; the page only carries its public half. */
   deployKeyCreate: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const repo = field(await event.request.formData(), 'repo')
     try {
       const key = await ownerRun<DeployKeyPending>(user, 'website.github_deploy_key_create', {
@@ -224,6 +234,7 @@ export const actions = {
         action: 'deploy_key' as const,
         repo,
         ...githubErrorReport(err, {
+          locale,
           attempted: `Creating a deploy key for ${repo}`,
           tool: 'website.github_deploy_key_create',
           input: { repo },
@@ -234,7 +245,8 @@ export const actions = {
 
   /** Step 2: a read-only check that GitHub accepts the key; the answer lists the branches. */
   deployKeyCheck: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const pending = pendingKey(await event.request.formData())
     try {
       const checked = await ownerRun<
@@ -263,6 +275,7 @@ export const actions = {
         action: 'deploy_key' as const,
         ...pending,
         ...githubErrorReport(err, {
+          locale,
           attempted: `Checking the deploy key for ${pending.repo}`,
           tool: 'website.github_deploy_key_check',
           input: { repo: pending.repo, keyId: pending.keyId },
@@ -273,7 +286,8 @@ export const actions = {
 
   /** Giving up before connecting: the unused key is deleted on the server. */
   deployKeyCancel: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const pending = pendingKey(await event.request.formData())
     try {
       await ownerRun(user, 'website.github_deploy_key_delete', {
@@ -283,7 +297,7 @@ export const actions = {
       return {
         action: 'deploy_key_cancel' as const,
         ok: true,
-        message: `Deleted the unused deploy key for ${pending.repo} on this server. If you already added it on GitHub, you can remove it there too.`,
+        message: m.t('website_ok_key_deleted', locale, { repo: pending.repo }),
         link: keysPage(pending.repo),
       }
     } catch (err) {
@@ -292,6 +306,7 @@ export const actions = {
         action: 'deploy_key' as const,
         ...pending,
         ...githubErrorReport(err, {
+          locale,
           attempted: `Deleting the unused deploy key for ${pending.repo}`,
           tool: 'website.github_deploy_key_delete',
           input: { repo: pending.repo, keyId: pending.keyId },
@@ -302,7 +317,8 @@ export const actions = {
 
   /** Record the repo + branch so it can be deployed (public by link, private via App or key). */
   connect: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const f = await event.request.formData()
     const repo = field(f, 'repo')
     const branch = field(f, 'branch')
@@ -319,7 +335,7 @@ export const actions = {
         repo,
         branch,
         keyId: keyId || null,
-        message: `Connected ${repo} (${branch}).`,
+        message: m.t('website_ok_connected', locale, { repo, branch }),
       }
     } catch (err) {
       logAppFailure('website.github_connect_repo', err)
@@ -327,6 +343,7 @@ export const actions = {
         action: 'connect' as const,
         repo,
         ...githubErrorReport(err, {
+          locale,
           attempted: `Connecting ${repo} (${branch})`,
           tool: 'website.github_connect_repo',
           input: { repo, branch, ...(keyId ? { auth: { kind: 'deploy_key', keyId } } : {}) },
@@ -337,7 +354,8 @@ export const actions = {
 
   /** Only offered for repos no service uses; the tool refuses an unknown pair in plain words. */
   disconnect: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const f = await event.request.formData()
     const repo = field(f, 'repo')
     const branch = field(f, 'branch')
@@ -351,16 +369,17 @@ export const actions = {
         ? {
             action: 'disconnect' as const,
             ok: true,
-            message: `Disconnected ${repo} (${branch}) and deleted its deploy key on this server. You can remove the key on GitHub too.`,
+            message: m.t('website_ok_disconnected_key', locale, { repo, branch }),
             link: keysPage(repo),
           }
-        : { action: 'disconnect' as const, ok: true, message: `Disconnected ${repo} (${branch}).` }
+        : { action: 'disconnect' as const, ok: true, message: m.t('website_ok_disconnected', locale, { repo, branch }) }
     } catch (err) {
       logAppFailure('website.github_disconnect_repo', err)
       return fail(400, {
         action: 'disconnect' as const,
         repo,
         ...githubErrorReport(err, {
+          locale,
           attempted: `Disconnecting ${repo} (${branch})`,
           tool: 'website.github_disconnect_repo',
           input: { repo, branch },
@@ -371,7 +390,8 @@ export const actions = {
 
   /** The old overview's deploy: validate, start in the background, redirect when it settles fast. */
   deploy: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
+    const locale = await readerLocale(event)
     const f = await event.request.formData()
     const repo = field(f, 'repo')
     const branch = field(f, 'branch')
@@ -383,7 +403,7 @@ export const actions = {
         return fail(400, {
           action: 'deploy' as const,
           name,
-          ...refusalReport(checked.error.issues[0]?.message ?? 'Check the build form.', {
+          ...refusalReport(contractIssueMessage(checked.error.issues[0], locale), {
             attempted: `Deploying ${repo} (${branch}) as ${name}`,
             input: { contract },
             cause: checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
@@ -409,7 +429,7 @@ export const actions = {
       ...(field(f, 'autoDeploy') === 'on' ? { autoDeploy: true } : {}),
     }
     // In the background: the page follows the job (stage + log) instead of one long request.
-    const job = startOwnerDeploy(user, input)
+    const job = startOwnerDeploy(user, input, locale)
     await settleBriefly(job, SETTLE_MS)
     if (job.state === 'failed') {
       // An instant refusal (form, repo, name) goes straight back to the form; the page

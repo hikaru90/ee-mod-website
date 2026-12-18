@@ -1,4 +1,4 @@
-import type { Address, EeStatusView as EeStatus, PageErrorReport as ErrorReport } from 'eigen-sdk/official'
+import { readerLocale, type Address, type EeStatusView as EeStatus, type PageErrorReport as ErrorReport } from 'eigen-sdk/official'
 import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { addressesShowing } from '../../../../addresses'
 import { ownerRun } from '../../../../live'
@@ -27,7 +27,7 @@ export type SiteData = {
 }
 
 export const load = (async (event): Promise<SiteData> => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
   const status = await ownerRun<Status>(user, 'substrate.status', {})
   if (!status.managed)
     return {
@@ -41,6 +41,7 @@ export const load = (async (event): Promise<SiteData> => {
   const publicHost = status.settings.publicHost
   const { addresses, addressesError } = await addressesShowing(
     user,
+    await readerLocale(event),
     'the company website',
     (shows) => shows.kind === 'site',
   )

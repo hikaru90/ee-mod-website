@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit'
-import { githubAppOf } from 'eigen-sdk/official'
+import { githubAppOf, readerLocale } from 'eigen-sdk/official'
+import { websiteMessages as m } from '../../../../../messages'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { websiteContext } from '../../../../../context'
 import { GITHUB_STATE_COOKIE } from '../../../../../github/app-manifest'
@@ -12,12 +13,12 @@ import { requireAdmin } from '../../../../../page-auth'
  * to install the app on their repositories.
  */
 export const GET: RequestHandler = async (event) => {
-  await requireAdmin(event.locals.user)
+  await requireAdmin(event)
   const code = event.url.searchParams.get('code')
   const state = event.url.searchParams.get('state')
   const expected = event.cookies.get(GITHUB_STATE_COOKIE)
-  if (!code) error(400, 'GitHub did not return a code')
-  if (!state || !expected || state !== expected) error(400, 'GitHub state mismatch — start again from Settings → Hosting')
+  if (!code) error(400, m.t('website_err_gh_no_code', await readerLocale(event)))
+  if (!state || !expected || state !== expected) error(400, m.t('website_err_gh_state_mismatch', await readerLocale(event)))
   event.cookies.delete(GITHUB_STATE_COOKIE, { path: '/settings/hosting/github' })
 
   const app = await githubAppOf(websiteContext()).api().convertManifest(code)

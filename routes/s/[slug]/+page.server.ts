@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit'
-import { companySiteOf, pageHost, toolErrorCode } from 'eigen-sdk/official'
+import { companySiteOf, pageHost, readerLocale, toolErrorCode } from 'eigen-sdk/official'
+import { websiteMessages as m } from '../../../messages'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { grayscaleTint } from '../../../components/hero/tint'
 import { websiteContext } from '../../../context'
@@ -19,16 +20,17 @@ const HERO_H1_COLOR = '#ffffff'
 
 export const load = (async (event) => {
   const slug = event.params.slug?.trim() ?? ''
-  if (!slug) error(404, 'Page not found')
+  const notFound = async () => error(404, m.t('website_err_page_not_found', await readerLocale(event)))
+  if (!slug) return notFound()
 
   const page = await defaultWebsiteStore().getPage(slug)
-  if (!page) error(404, 'Page not found')
+  if (!page) return notFound()
   // Drafts/private pages: only the signed-in admin owner may preview them
   // (rendered with a draft banner); everyone else gets the same 404.
   const draft = !isPubliclyRenderable(page)
   const userId = event.locals.user?.id
   const admin = userId ? await isAdmin(userId) : false
-  if (draft && !admin) error(404, 'Page not found')
+  if (draft && !admin) return notFound()
 
   // Phase-2d M5 (V9): the active visual set drives the public hero; the
   // water-flow shader's monochrome invariant is a brand constant, so chromatic
@@ -64,8 +66,9 @@ export const actions = {
    * the tool's always-on approval (ownerRun).
    */
   deletePage: async (event) => {
-    const user = await requireAdmin(event.locals.user)
+    const user = await requireAdmin(event)
     const slug = event.params.slug?.trim() ?? ''
+    const locale = await readerLocale(event)
     try {
       await ownerRun(user, 'website.delete_page', { slug })
     } catch (err) {
@@ -78,10 +81,7 @@ export const actions = {
           attempted: `Deleting the website page /s/${slug}`,
           tool: 'website.delete_page',
           input: { slug },
-          plain: () =>
-            denied
-              ? 'Only an admin can delete a page.'
-              : 'The page could not be deleted. Try again; if it keeps happening, ask in the chat.',
+          plain: () => m.t(denied ? 'website_err_delete_admin_only' : 'website_err_delete_failed', locale),
         }),
       })
     }

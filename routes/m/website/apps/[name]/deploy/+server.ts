@@ -2,7 +2,8 @@ import { json } from '@sveltejs/kit'
 import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { requireAdmin } from '../../../../../../page-auth'
 import type { AppContract } from '../../../../../../apps/contract'
-import { pageRefusal as refusalReport } from 'eigen-sdk/official'
+import { pageRefusal as refusalReport, readerLocale } from 'eigen-sdk/official'
+import { websiteMessages as m } from '../../../../../../messages'
 import { ownerRun } from '../../../../../../live'
 import { appErrorReport, logAppFailure } from '../../../../../../apps/app-errors'
 import { formFromContract } from '../../../../../../apps/contract'
@@ -15,7 +16,8 @@ import { contractChangesSchema } from '../../../../../../apps/diagnose'
  * are applied onto the stored build contract first.
  */
 export const POST: RequestHandler = async (event) => {
-  const user = await requireAdmin(event.locals.user)
+  const user = await requireAdmin(event)
+  const locale = await readerLocale(event)
   const name = event.params.name
   const body = (await event.request.json().catch(() => ({}))) as { changes?: unknown }
   let input: { name: string; contract?: ReturnType<typeof formFromContract> } = { name }
@@ -23,7 +25,7 @@ export const POST: RequestHandler = async (event) => {
     const changes = contractChangesSchema.safeParse(body.changes)
     if (!changes.success)
       return json(
-        refusalReport('Those build changes are not valid.', {
+        refusalReport(m.t('website_err_changes_invalid', locale), {
           attempted: `Redeploying ${name} with the AI's build changes`,
           input: { changes: body.changes },
           cause: changes.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
@@ -42,7 +44,7 @@ export const POST: RequestHandler = async (event) => {
       if (app.contractSource === 'repo' || !app.contract) {
         return json(
           refusalReport(
-            "This app builds from the repo's own ee.json, so the change has to be made there.",
+            m.t('website_err_changes_in_repo', locale),
             {
               attempted: `Redeploying ${name} with the AI's build changes`,
               tool: 'website.app_get',
@@ -60,6 +62,7 @@ export const POST: RequestHandler = async (event) => {
       logAppFailure('website.app_get', err)
       return json(
         appErrorReport(err, {
+          locale,
           attempted: `Reading ${name} before redeploying it`,
           tool: 'website.app_get',
           input: { name },
@@ -68,6 +71,6 @@ export const POST: RequestHandler = async (event) => {
       )
     }
   }
-  const job = startOwnerDeploy(user, input)
+  const job = startOwnerDeploy(user, input, locale)
   return json({ jobId: job.id })
 }
