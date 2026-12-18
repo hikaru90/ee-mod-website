@@ -145,8 +145,14 @@ function formRequest(fields: Record<string, string>) {
 }
 
 describe('/m/website/apps/[name]', () => {
-  it('the domains.list double reads as Live through the SDK readiness rule', () => {
-    expect(hostReadiness({ host: 'h', shows: { kind: 'app', app: 'shop' }, email: null, records: [], claim: null, certificate: null, httpsOnly: null }).label).toBe('Live')
+  it('the domains.list double reads as Live through the SDK readiness rule, in the reader’s language', () => {
+    type Host = Parameters<typeof hostReadiness>[0]
+    const live: Host = { host: 'h', shows: { kind: 'app', app: 'shop' }, email: null, records: [], claim: null, certificate: null, httpsOnly: null }
+    expect(hostReadiness(live, 'en').label).toBe('Live')
+    expect(hostReadiness(live, 'de').label).toBe('Live')
+    const pending = { ...live, certificate: { state: 'pending' } } as unknown as Host
+    expect(hostReadiness(pending, 'en').label).toBe('Certificate pending')
+    expect(hostReadiness(pending, 'de').label).toBe('Zertifikat ausstehend')
   })
 
   it("loads the app, its logs, the workload's secret names and the managed state", async () => {

@@ -5,6 +5,7 @@ import {
   isDirectHuman,
   serverOf,
   toolError,
+  toolLocale,
   type DomainsList,
   type ToolContext,
   type ToolDescriptor,
@@ -78,11 +79,12 @@ export async function eeSiteHost(
   const list = await domainsList(ctx)
   const server = list.errors.find((e) => e.source === 'server')
   if (server) throw new Error(`reading the company website's addresses failed: ${server.error}`)
+  const locale = await toolLocale(ctx)
   const addresses = list.domains
     .flatMap((d) => d.hosts)
     .filter((h) => h.shows.kind === 'site')
     .map((h) => {
-      const r = hostReadiness(h)
+      const r = hostReadiness(h, locale)
       return { host: h.host, label: r.label, on: r.tone === 'ok' }
     })
   return liveSiteHost({ publicHost: settings.publicHost, consoleHost: settings.consoleHost, addresses })

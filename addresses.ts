@@ -38,7 +38,7 @@ export async function addressesShowing(
     .flatMap((d) => d.hosts)
     .filter((h) => matches(h.shows, h.host))
     .map((h) => {
-      const r = hostReadiness(h)
+      const r = hostReadiness(h, locale)
       return { host: h.host, label: r.label, on: r.tone === 'ok' }
     })
   // ee's status is the source of what a host shows: without it the list above is incomplete.
