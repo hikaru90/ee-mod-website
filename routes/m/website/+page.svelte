@@ -77,8 +77,8 @@
   />
 {/if}
 
-<div class="mt-6 grid min-w-0 grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_280px]">
-  <section class="min-w-0" aria-label={m.website_apps_section_label()}>
+<div class="mt-6 grid min-w-0 grid-cols-1 gap-10 @5xl:grid-cols-[minmax(0,1fr)_20rem]">
+  <section class="@container min-w-0" aria-label={m.website_apps_section_label()}>
     {#if data.apps && apps.length === 0 && unconfigured.length === 0}
       <div
         class="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-border p-8 text-center"
@@ -90,7 +90,7 @@
         </p>
       </div>
     {:else}
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
         {#each apps as app (app.name)}
           {@const repository = repositoryFor(app.repo, app.branch)}
           <AppCard
@@ -127,7 +127,7 @@
   </section>
 
   <section
-    class="min-w-0 border-t border-border pt-6 xl:border-t-0 xl:pt-0"
+    class="min-w-0 border-t border-border pt-6 @5xl:border-t-0 @5xl:pt-0"
     aria-label={m.website_activity_title()}
   >
     <WebsiteActivityPanel activity={data.activity} error={data.activityError} />

@@ -47,7 +47,9 @@
   }
 </script>
 
-<Card.Root data-testid="website-activity-panel">
+<!-- Decides by its own width (@container): when narrow, time and kind sit on one line and the
+     sentence gets the card's full width below, so it never wraps word by word. -->
+<Card.Root class="@container" data-testid="website-activity-panel">
   <Card.Header>
     <Card.Title>{m.website_activity_title()}</Card.Title>
     <Card.Description>{m.website_activity_description()}</Card.Description>
@@ -63,22 +65,27 @@
       <ul class="divide-y divide-border">
         {#each activity.items as item, i (i)}
           <li
-            class="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0"
+            class="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0 @md:flex-row @md:items-start @md:gap-3"
             data-testid="activity-item"
           >
-            <span
-              class="w-20 shrink-0 pt-0.5 text-right text-xs tabular-nums text-muted-foreground"
-              title={item.at}
-            >
-              {relative(item.at)}
-            </span>
-            <Badge variant="outline" class="shrink-0">{kindLabel[item.kind]()}</Badge>
+            <div class="flex shrink-0 items-center gap-2 @md:contents">
+              <span
+                class="text-xs tabular-nums text-muted-foreground @md:w-20 @md:shrink-0 @md:pt-0.5 @md:text-right"
+                title={item.at}
+              >
+                {relative(item.at)}
+              </span>
+              <Badge variant="outline" class="shrink-0">{kindLabel[item.kind]()}</Badge>
+            </div>
             {#if item.href}
-              <a href={item.href} class="min-w-0 text-sm underline-offset-2 hover:underline">
+              <a
+                href={item.href}
+                class="min-w-0 text-sm break-words underline-offset-2 hover:underline"
+              >
                 {item.text}
               </a>
             {:else}
-              <span class="min-w-0 text-sm">{item.text}</span>
+              <span class="min-w-0 text-sm break-words">{item.text}</span>
             {/if}
           </li>
         {/each}
