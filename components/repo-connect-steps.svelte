@@ -581,7 +581,6 @@
       >
       <Button
         type="button"
-        size="sm"
         variant="outline"
         class="mt-2"
         onclick={() => copyPublicKey(keyPending?.publicKey ?? '')}
@@ -746,7 +745,6 @@
               {/if}
               <Button
                 type="button"
-                size="sm"
                 data-testid={`use-${r.fullName}`}
                 onclick={() => useConnected(r)}>{m.website_repo_use()}</Button
               >
@@ -756,7 +754,6 @@
                   <input type="hidden" name="branch" value={r.branch} />
                   <Button
                     type="submit"
-                    size="sm"
                     variant="ghost"
                     aria-label={m.website_repo_disconnect_label({
                       repo: r.fullName,
@@ -856,7 +853,7 @@
                 <Badge variant="secondary">{visibilityLabel(r.visibility)}</Badge>
                 <form method="POST" action="?/inspect" use:enhance={inspectSubmit}>
                   <input type="hidden" name="repo" value={r.fullName} />
-                  <Button type="submit" size="sm" variant="outline">{m.website_repo_choose()}</Button>
+                  <Button type="submit" variant="outline">{m.website_repo_choose()}</Button>
                 </form>
               </li>
             {/each}

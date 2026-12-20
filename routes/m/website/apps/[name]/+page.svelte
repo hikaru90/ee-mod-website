@@ -331,7 +331,6 @@
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
                           onclick={() => hide(key)}
                           aria-label={m.website_env_hide_key({ key })}
                         >
@@ -343,7 +342,6 @@
                           <Button
                             type="submit"
                             variant="ghost"
-                            size="sm"
                             disabled={revealing !== null}
                             aria-label={m.website_env_show_key({ key })}
                           >
@@ -356,7 +354,6 @@
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
                       class="text-destructive hover:text-destructive"
                       disabled={busy !== null}
                       onclick={() => (deleting = key)}
@@ -508,7 +505,7 @@
           <pre
             class="overflow-x-auto rounded-[4px] bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{agentsSnippet}</pre>
           <div>
-            <Button type="button" variant="outline" size="sm" onclick={copyAgentsSnippet}>
+            <Button type="button" variant="outline" onclick={copyAgentsSnippet}>
               {howtoCopied ? m.website_copied() : m.website_copy()}
             </Button>
           </div>
