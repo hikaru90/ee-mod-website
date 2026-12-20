@@ -1,6 +1,6 @@
 {
   "id": "website",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "coreApi": "^1.12.0",
   "mounts": [
     { "prefix": "/m/website", "kind": "page" },
