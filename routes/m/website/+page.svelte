@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ErrorNotice, SectionHeader, resolve, docTitle } from 'eigen-sdk/official/ui'
+  import { ErrorNotice, SectionHeader, resolve, docTitle, Empty } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui'
   import type { load } from './+page.server'
   import GitBranch from '@lucide/svelte/icons/git-branch'
@@ -80,15 +80,15 @@
 <div class="mt-6 grid min-w-0 grid-cols-1 gap-10 @5xl:grid-cols-[minmax(0,1fr)_20rem]">
   <section class="@container min-w-0" aria-label={m.website_apps_section_label()}>
     {#if data.apps && apps.length === 0 && unconfigured.length === 0}
-      <div
-        class="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-border p-8 text-center"
-      >
-        <GitBranch class="mb-4 size-8 text-muted-foreground" strokeWidth={1.25} />
-        <h2 class="text-base font-medium">{m.website_apps_empty_title()}</h2>
-        <p class="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          {m.website_apps_empty_body()}
-        </p>
-      </div>
+      <Empty.Root class="min-h-64 border border-border p-8">
+        <Empty.Header>
+          <Empty.Media variant="icon">
+            <GitBranch />
+          </Empty.Media>
+          <Empty.Title>{m.website_apps_empty_title()}</Empty.Title>
+          <Empty.Description>{m.website_apps_empty_body()}</Empty.Description>
+        </Empty.Header>
+      </Empty.Root>
     {:else}
       <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
         {#each apps as app (app.name)}

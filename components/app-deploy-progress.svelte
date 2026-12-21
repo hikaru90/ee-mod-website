@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { ErrorNotice, shownErrorOf } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Spinner, shownErrorOf } from 'eigen-sdk/official/ui'
   import type { AgentReport, ShownError } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
   export type DeployStage = 'fetching' | 'building' | 'starting' | 'health' | 'live' | 'failed'
@@ -185,11 +185,7 @@
   >
     <div class="flex flex-wrap items-center gap-2 text-sm">
       {#if progress.state === 'running'}
-        <span
-          class="inline-block size-4 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground"
-          role="status"
-          aria-label={m.website_deploy_deploying()}
-        ></span>
+        <Spinner aria-label={m.website_deploy_deploying()} />
         <span class="font-medium">{m.website_deploy_deploying_name({ name: progress.name })}</span>
       {:else if progress.state === 'live'}
         <span class="font-medium text-green-700 dark:text-success"
@@ -253,14 +249,9 @@
       {@const deployId = progress.deployId}
       <div class="flex flex-col gap-2">
         <div>
-          <button
-            type="button"
-            disabled={diagnosing}
-            onclick={() => askAi(deployId)}
-            class="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
-          >
+          <Button type="button" disabled={diagnosing} onclick={() => askAi(deployId)}>
             {diagnosing ? m.website_deploy_asking_ai() : m.website_deploy_ask_ai()}
-          </button>
+          </Button>
         </div>
         {#if diagnoseError}
           <ErrorNotice
@@ -287,14 +278,9 @@
                 {/each}
               </ul>
               <div>
-                <button
-                  type="button"
-                  disabled={applying}
-                  onclick={() => redeploy(changes)}
-                  class="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-60"
-                >
+                <Button type="button" variant="outline" disabled={applying} onclick={() => redeploy(changes)}>
                   {applying ? m.website_starting() : m.website_deploy_apply_redeploy()}
-                </button>
+                </Button>
               </div>
             {/if}
           </div>

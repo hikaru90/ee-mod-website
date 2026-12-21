@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { resolve, shownErrorOf, docTitle } from 'eigen-sdk/official/ui'
+  import { resolve, shownErrorOf, docTitle, Heading } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui'
   import type { actions, load } from './+page.server'
   import { m } from '../../../../../ui/m'
@@ -20,10 +20,10 @@
 <div class="max-w-3xl">
   <a
     href={resolve('/m/website')}
-    class="mt-6 inline-block text-xs text-muted-foreground hover:underline"
+    class="mt-6 flex w-fit items-center type-small text-muted-foreground hover:underline"
     data-testid="back-link">{m.website_back_to_apps_arrow()}</a
   >
-  <h2 class="mt-2 text-base font-semibold tracking-tight">{m.website_connect_github_repo()}</h2>
+  <Heading level={2} class="mt-2">{m.website_connect_github_repo()}</Heading>
   <p class="mt-1 text-sm text-muted-foreground">
     {m.website_new_app_description()}
   </p>

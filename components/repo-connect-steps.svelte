@@ -59,7 +59,7 @@
    * to the page's actions through enhance, so the owner's click is their
    * approval and errors arrive as plain sentences.
    */
-  import { ErrorNotice, enhance, resolve, Button, Input, Label, shownErrorOf } from 'eigen-sdk/official/ui'
+  import { ErrorNotice, enhance, resolve, Button, Input, Label, shownErrorOf, Heading } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
   import { onMount } from 'svelte'
@@ -712,14 +712,14 @@
     data-testid="step-repository"
   >
     <div>
-      <h2 id="step-repo-heading" class="text-base font-semibold">
+      <Heading level={2} id="step-repo-heading">
         1 · {m.website_repo_step_repository()}
-      </h2>
+      </Heading>
       <p class="mt-0.5 text-sm text-muted-foreground">{m.website_repo_step_repository_hint()}</p>
     </div>
 
     <div>
-      <h3 class="text-[13px] font-medium">{m.website_repo_already_connected()}</h3>
+      <Heading level={3}>{m.website_repo_already_connected()}</Heading>
       {#if data.repos.length === 0}
         <p class="mt-1 text-sm text-muted-foreground">
           {m.website_repo_none_connected()}
@@ -769,7 +769,7 @@
     </div>
 
     <div>
-      <h3 class="text-sm font-medium">{m.website_connect_github_repo()}</h3>
+      <Heading level={3}>{m.website_connect_github_repo()}</Heading>
       <RadioGroup class="mt-3 flex flex-wrap gap-5" bind:value={visibility}>
         <div class="flex items-center gap-2">
           <RadioGroupItem value="public" id="visibility-public" />
@@ -860,7 +860,7 @@
           </ul>
           {#if data.github.manageUrl}
             <a
-              class="mt-2 inline-block text-sm underline"
+              class="mt-2 flex w-fit items-center type-body underline"
               rel="external"
               href={data.github.manageUrl}>{m.website_repo_add_more_on_github()}</a
             >
@@ -878,9 +878,9 @@
     data-testid="step-access"
   >
     <div>
-      <h2 id="step-access-heading" class="text-base font-semibold">
+      <Heading level={2} id="step-access-heading">
         2 · {m.website_repo_step_access()}
-      </h2>
+      </Heading>
       <p class="mt-0.5 text-sm text-muted-foreground">
         {m.website_repo_access_hint({ repo: keyPending?.repo ?? inspected?.fullName ?? '' })}
       </p>
@@ -920,9 +920,9 @@
     data-testid="step-app"
   >
     <div>
-      <h2 id="step-app-heading" class="text-base font-semibold">
+      <Heading level={2} id="step-app-heading">
         3 · {m.website_repo_step_app()}
-      </h2>
+      </Heading>
       <p class="mt-0.5 text-sm text-muted-foreground">
         {m.website_repo_app_hint({ repo: connected.repo, branch: connected.branch })}
       </p>
@@ -930,11 +930,11 @@
 
     {#if !data.managed}
       <div class="rounded-lg border bg-muted/30 p-4" data-testid="not-managed">
-        <h3 class="font-medium">{m.website_repo_connect_server()}</h3>
+        <Heading level={3}>{m.website_repo_connect_server()}</Heading>
         <p class="mt-1 text-sm text-muted-foreground">
           {m.website_repo_connected_needs_server({ repo: connected.repo })}
         </p>
-        <a class="mt-3 inline-block text-sm underline" href={resolve('/m/website')}
+        <a class="mt-3 flex w-fit items-center type-body underline" href={resolve('/m/website')}
           >{m.website_back_to_apps()}</a
         >
       </div>

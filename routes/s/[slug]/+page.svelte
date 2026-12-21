@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui'
   import type { actions, load } from './+page.server'
   import WaterFlow from '../../../components/hero/water-flow.svelte'
@@ -25,7 +25,7 @@
   {#if data.draft}
     <p class="website-draft-banner" role="status">{m.website_public_draft_note()}</p>
   {/if}
-  <h1 style:color={data.brand.h1Color}>{data.title}</h1>
+  <Heading level={1} class="website-title" style={data.brand.h1Color ? `color: ${data.brand.h1Color}` : undefined}>{data.title}</Heading>
   <header class="website-hero">
     <!-- Phase-2d M5 (V9): tints derive from the active visual set (grayscale-
          projected); with no brand active the load returns today's defaults. -->
@@ -103,7 +103,7 @@
     background: transparent;
   }
 
-  h1 {
+  .website-page :global(.website-title) {
     position: relative;
     font-family: 'MontserratThin', 'Inter', sans-serif;
     font-size: 1.75rem;

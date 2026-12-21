@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { resolve } from 'eigen-sdk/official/ui'
+  import { resolve, Heading } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui'
   import type { load } from './+page.server'
   import PublicSurface from '../../components/public-surface.svelte'
@@ -20,7 +20,7 @@
 
 <PublicSurface>
   <main class="mx-auto w-full max-w-3xl px-4 py-10 sm:px-5">
-    <h1 class="text-2xl font-semibold tracking-tight">{siteName}</h1>
+    <Heading level={1}>{siteName}</Heading>
     <p class="mt-1 text-sm text-muted-foreground">{m.website_public_pages()}</p>
     {#if data.pages.length === 0}
       <p class="mt-6 text-muted-foreground">{m.website_public_no_pages()}</p>

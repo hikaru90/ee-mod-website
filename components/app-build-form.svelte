@@ -9,7 +9,7 @@
    * fields. It fills them, marks what it set, and shows its reasons; the owner
    * edits freely before deploying.
    */
-  import { ErrorNotice, shownErrorOf } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Spinner, shownErrorOf } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import type { ContractSuggestion, SuggestedFields } from '../apps/suggest'
   import { m } from '../ui/m'
@@ -111,20 +111,12 @@
 
 <fieldset class="flex flex-col gap-3 rounded-md border border-border p-4">
   <div class="flex flex-wrap items-center gap-3">
-    <button
-      type="button"
-      onclick={suggest}
-      disabled={!target || phase === 'reading'}
-      class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted/40 disabled:opacity-60"
-    >
+    <Button type="button" variant="outline" onclick={suggest} disabled={!target || phase === 'reading'}>
       {#if phase === 'reading'}
-        <span
-          class="size-3.5 animate-spin rounded-full border-2 border-foreground/30 border-t-foreground"
-          aria-hidden="true"
-        ></span>
+        <Spinner aria-hidden="true" />
       {/if}
       {m.website_build_ai_fill()}
-    </button>
+    </Button>
     {#if phase === 'reading'}
       <span class="text-xs text-foreground/60" role="status">{m.website_build_ai_reading()}</span>
     {:else if !target}

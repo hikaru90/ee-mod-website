@@ -33,7 +33,7 @@
       <Card.Content class="space-y-2">
         {#if data.siteUrl}
           <a
-            class="inline-flex items-center gap-1.5 text-base underline underline-offset-4"
+            class="inline-flex items-center gap-1.5 type-body underline underline-offset-4"
             href={data.siteUrl}
             target="_blank"
             rel="external noopener noreferrer"

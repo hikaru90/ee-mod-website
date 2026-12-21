@@ -63,7 +63,7 @@
           <div class="rounded-md border border-border p-3">
             <dt class="text-xs text-muted-foreground">{row.label}</dt>
             {#if row.metric.available}
-              <dd class="mt-1 text-lg font-semibold tabular-nums">
+              <dd class="mt-1 type-section tabular-nums">
                 {formatBytes(row.metric.bytes)}
               </dd>
             {:else}

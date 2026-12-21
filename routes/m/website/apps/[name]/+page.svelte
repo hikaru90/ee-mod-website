@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CopyButton, ErrorNotice, enhance, invalidateAll, resolve, Button, buttonVariants, Input, shownErrorOf, docTitle } from 'eigen-sdk/official/ui'
+  import { CopyButton, ErrorNotice, enhance, invalidateAll, resolve, Button, buttonVariants, Input, shownErrorOf, docTitle, Heading } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui'
   import type { actions, load } from './+page.server'
   import { onMount } from 'svelte'
@@ -111,12 +111,12 @@
 <div class="min-w-0">
   <a
     href={resolve('/m/website')}
-    class="mt-6 inline-block text-xs text-muted-foreground hover:underline"
+    class="mt-6 flex w-fit items-center type-small text-muted-foreground hover:underline"
     data-testid="back-link">{m.website_back_to_apps_arrow()}</a
   >
   <header class="mt-2 flex min-w-0 flex-col gap-3">
     <div class="flex min-w-0 flex-wrap items-center gap-3">
-      <h2 class="text-base font-semibold tracking-tight">{data.app.name}</h2>
+      <Heading level={2}>{data.app.name}</Heading>
       <Badge variant="secondary">{kindLabel}</Badge>
       <AppStatusDot status={data.app.status} />
     </div>
@@ -241,11 +241,11 @@
   <AppUsageCard usage={data.usage} usageError={data.usageError} />
 
   <details id="settings" bind:open={settingsOpen} class="mt-8 rounded-lg border border-border p-5">
-    <summary class="cursor-pointer text-base font-semibold">{m.website_app_settings()}</summary>
+    <summary class="cursor-pointer type-section">{m.website_app_settings()}</summary>
     <p class="mt-2 text-sm text-muted-foreground">
       {m.website_app_settings_description()}
     </p>
-    <a class="mt-3 inline-block text-sm underline" href={resolve('/m/website/settings')}
+    <a class="mt-3 flex w-fit items-center type-body underline" href={resolve('/m/website/settings')}
       >{m.website_app_settings_server_link()}</a
     >
     <Card.Root class="mt-6" data-testid="app-domains">
@@ -334,7 +334,7 @@
                           onclick={() => hide(key)}
                           aria-label={m.website_env_hide_key({ key })}
                         >
-                          <EyeOff class="size-3.5" /> {m.website_env_hide()}
+                          <EyeOff /> {m.website_env_hide()}
                         </Button>
                       {:else}
                         <form method="POST" action="?/envReveal" use:enhance={reveal(key)}>
@@ -345,7 +345,7 @@
                             disabled={revealing !== null}
                             aria-label={m.website_env_show_key({ key })}
                           >
-                            <Eye class="size-3.5" />
+                            <Eye />
                             {revealing === key ? m.website_env_showing() : m.website_env_show()}
                           </Button>
                         </form>
@@ -354,12 +354,13 @@
                     <Button
                       type="button"
                       variant="ghost"
+                      size="icon"
                       class="text-destructive hover:text-destructive"
                       disabled={busy !== null}
                       onclick={() => (deleting = key)}
                       aria-label={m.website_env_delete_key({ key })}
                     >
-                      <Trash class="size-3.5" />
+                      <Trash />
                     </Button>
                   </span>
                 </div>

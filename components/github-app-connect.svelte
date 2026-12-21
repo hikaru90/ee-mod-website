@@ -89,7 +89,7 @@
       </p>
       {#if github.manageUrl}
         <a
-          class="mt-2 inline-block text-sm underline"
+          class="mt-2 flex w-fit items-center type-body underline"
           rel="external"
           href={github.manageUrl}
           data-testid="github-manage-link">{m.modules_github_manage()}</a
