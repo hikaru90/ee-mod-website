@@ -156,7 +156,7 @@ export function createWebsiteTools(deps: WebsiteToolDeps = {}): ToolDescriptor[]
   const store = deps.store ?? defaultWebsiteStore()
   const origin = deps.origin ?? configuredOrigin
   const siteHost = deps.siteHost ?? eeSiteHost
-  // The chat judge inside the decision kind website.page_audience, in shadow (CB2): behaviour unchanged, Jev logged.
+  // The chat judge inside the decision kind website.page_audience, in shadow (CB2): behaviour unchanged, Clef logged.
   const classify = deps.classify ?? shadowedAudienceClassifier(createPageAudienceClassifier({ chat: liveAudienceChat }))
 
   return [

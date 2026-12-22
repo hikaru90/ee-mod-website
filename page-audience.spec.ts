@@ -162,7 +162,7 @@ describe('shadowedAudienceClassifier (CB2: website.page_audience in shadow)', ()
     await expect(classify({ userId: 'u1', page: pitchDeck })).resolves.toEqual({ audience: 'internal_document', reason: 'Investor terms.' })
   })
 
-  it('enforced: Jev’s choice is used, its criterion is the reason', async () => {
+  it('enforced: Clef’s choice is used, its criterion is the reason', async () => {
     const classify = shadowedAudienceClassifier(
       async () => ({ audience: 'public_website' as const, reason: 'unused' }),
       async () => ({ outcome: 'decided', choice: 'internal_document', source: 'jev' }),

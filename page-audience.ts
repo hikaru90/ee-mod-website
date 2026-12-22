@@ -162,9 +162,9 @@ export const liveAudienceDecide: AudienceDecide = (kind, input, opts) => judgedD
 /**
  * The guard's classifier with the decision kind `website.page_audience` (CB2) around it.
  * Shadow (today): the chat judge's verdict is what the guard acts on — its reason is the one
- * the refusal names — and Jev's answer is logged next to it. Enforced (only after the log was
- * reviewed and the kind's status changed in code): Jev's choice is used and the reason is the
- * criterion of the chosen answer (Jev decides; it writes no reason).
+ * the refusal names — and Clef's answer is logged next to it. Enforced (only after the log was
+ * reviewed and the kind's status changed in code): Clef's choice is used and the reason is the
+ * criterion of the chosen answer (Clef decides; it writes no reason).
  */
 export function shadowedAudienceClassifier(
   classify: PageAudienceClassifier,

@@ -5,9 +5,9 @@ import type { PageDraft } from './page-audience'
  * The website's decision kinds (plan/phase-company-brain.md §5, CB2).
  *
  * `website.page_audience`: public website content or an internal document? A closed set of
- * two, so a Jev question. The current judge is the chat model's JSON verdict (page-audience.ts,
+ * two, so a Clef question. The current judge is the chat model's JSON verdict (page-audience.ts,
  * the internal-document guard on agent writes); in shadow both run and the chat judge's answer
- * (and its reason) is what the guard acts on. Jev reads the same page the chat judge reads.
+ * (and its reason) is what the guard acts on. Clef reads the same page the chat judge reads.
  * A plain SDK spec: the core's composition root (modules/decision-kinds.ts) makes it a kind.
  */
 
