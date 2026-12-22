@@ -9,7 +9,7 @@
    * fields. It fills them, marks what it set, and shows its reasons; the owner
    * edits freely before deploying.
    */
-  import { Button, ErrorNotice, Spinner, shownErrorOf } from 'eigen-sdk/official/ui'
+  import { Button, Checkbox, ErrorNotice, Input, Label, NativeSelect, Spinner, shownErrorOf } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import type { ContractSuggestion, SuggestedFields } from '../apps/suggest'
   import { m } from '../ui/m'
@@ -103,10 +103,10 @@
     if (aiSet[k]) aiSet = { ...aiSet, [k]: undefined }
   }
 
-  const inputClass = (k: keyof Fields, mono = true) =>
-    `rounded-md border bg-background px-2 py-1.5 ${mono ? 'font-mono text-xs' : ''} ${
-      aiSet[k] ? 'border-sky-500 ring-1 ring-sky-500/40' : 'border-border'
-    }`
+  const uid = $props.id()
+  /** The kit field's extra look: monospace for commands, a sky ring on what the AI set. */
+  const fieldClass = (k: keyof Fields, mono = true) =>
+    [mono ? 'font-mono' : '', aiSet[k] ? 'border-sky-500 ring-1 ring-sky-500/40' : ''].join(' ')
 </script>
 
 <fieldset class="flex flex-col gap-3 rounded-md border border-border p-4">
@@ -151,90 +151,104 @@
     </div>
   {/if}
 
-  <label class="flex items-center gap-2 text-sm">
-    <input type="checkbox" name="useForm" bind:checked={useForm} />
-    {m.website_build_use_form()}
-  </label>
+  <div class="flex items-center gap-2">
+    <Checkbox id={`${uid}-useForm`} name="useForm" bind:checked={useForm} />
+    <Label for={`${uid}-useForm`}>{m.website_build_use_form()}</Label>
+  </div>
   {#if useForm}
     <div class="grid gap-3 sm:grid-cols-2">
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_runtime()}
-        <select
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-runtime`}>{m.website_build_runtime()}</Label>
+        <NativeSelect
+          containerClass="w-full"
+          id={`${uid}-runtime`}
           name="runtime"
           bind:value={fields.runtime}
           onchange={edited('runtime')}
           data-ai-set={aiSet.runtime ? 'true' : undefined}
-          class={inputClass('runtime', false)}
+          class={fieldClass('runtime', false)}
         >
           {#each nodeVersions as v (v)}
             <option value={`node@${v}`}>{m.website_build_node_version({ version: v })}</option>
           {/each}
           <option value="static">{m.website_build_static_files()}</option>
-        </select>
-      </label>
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_health_path()}
-        <input
+        </NativeSelect>
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-health`}>{m.website_build_health_path()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-health`}
           name="health"
           bind:value={fields.health}
           oninput={edited('health')}
           data-ai-set={aiSet.health ? 'true' : undefined}
-          class={inputClass('health', false)}
+          class={fieldClass('health', false)}
         />
-      </label>
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_install()}
-        <input
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-install`}>{m.website_build_install()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-install`}
           name="install"
           bind:value={fields.install}
           oninput={edited('install')}
           data-ai-set={aiSet.install ? 'true' : undefined}
-          class={inputClass('install')}
+          class={fieldClass('install')}
         />
-      </label>
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_build_optional()}
-        <input
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-build`}>{m.website_build_build_optional()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-build`}
           name="build"
           placeholder="npm run build"
           bind:value={fields.build}
           oninput={edited('build')}
           data-ai-set={aiSet.build ? 'true' : undefined}
-          class={inputClass('build')}
+          class={fieldClass('build')}
         />
-      </label>
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_start()}
-        <input
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-start`}>{m.website_build_start()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-start`}
           name="start"
           bind:value={fields.start}
           oninput={edited('start')}
           data-ai-set={aiSet.start ? 'true' : undefined}
-          class={inputClass('start')}
+          class={fieldClass('start')}
         />
-      </label>
-      <label class="flex flex-col gap-1 text-sm">
-        {m.website_build_port_optional()}
-        <input
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <Label for={`${uid}-portEnv`}>{m.website_build_port_optional()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-portEnv`}
           name="portEnv"
           placeholder={m.website_build_port_placeholder()}
           bind:value={fields.portEnv}
           oninput={edited('portEnv')}
           data-ai-set={aiSet.portEnv ? 'true' : undefined}
-          class={inputClass('portEnv')}
+          class={fieldClass('portEnv')}
         />
-      </label>
-      <label class="flex flex-col gap-1 text-sm sm:col-span-2">
-        {m.website_build_static_dir()}
-        <input
+      </div>
+      <div class="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+        <Label for={`${uid}-staticDir`}>{m.website_build_static_dir()}</Label>
+        <Input
+          dictation={false}
+          id={`${uid}-staticDir`}
           name="staticDir"
           placeholder="dist"
           bind:value={fields.staticDir}
           oninput={edited('staticDir')}
           data-ai-set={aiSet.staticDir ? 'true' : undefined}
-          class={inputClass('staticDir')}
+          class={fieldClass('staticDir')}
         />
-      </label>
+      </div>
     </div>
     <p class="text-xs text-muted-foreground">
       {m.website_build_commands_hint()}

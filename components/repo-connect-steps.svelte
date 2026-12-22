@@ -59,7 +59,7 @@
    * to the page's actions through enhance, so the owner's click is their
    * approval and errors arrive as plain sentences.
    */
-  import { ErrorNotice, enhance, resolve, Button, Input, Label, shownErrorOf, Heading } from 'eigen-sdk/official/ui'
+  import { ErrorNotice, enhance, resolve, Button, Input, Label, shownErrorOf, Textarea, Heading } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
   import { onMount } from 'svelte'
@@ -572,13 +572,7 @@
   {:else}
     <div class="rounded-md border p-4">
       <Label for="public-key">{m.website_repo_key_public()}</Label>
-      <textarea
-        id="public-key"
-        readonly
-        rows="2"
-        class="mt-1 w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs break-all"
-        >{keyPending.publicKey}</textarea
-      >
+      <Textarea id="public-key" readonly rows={2} value={keyPending.publicKey} class="mt-1.5 font-mono break-all" />
       <Button
         type="button"
         variant="outline"
