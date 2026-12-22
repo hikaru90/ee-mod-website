@@ -5,8 +5,8 @@
   import { ErrorNotice, uiLocale as getLocale } from 'eigen-sdk/official/ui'
   import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
   import type { ActivityKind, ActivityResult } from '../activity-tools'
-  import { Badge } from '../ui/badge'
-  import * as Card from '../ui/card'
+  import { Badge } from 'eigen-sdk/official/ui'
+  import { Card } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   /**

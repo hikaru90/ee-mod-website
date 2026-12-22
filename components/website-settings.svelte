@@ -5,8 +5,8 @@
     HostingDomainSummary,
   } from '../routes/m/website/settings/settings-data.server'
 
-  import * as Alert from '../ui/alert'
-  import * as Card from '../ui/card'
+  import { Alert } from 'eigen-sdk/official/ui'
+  import { Card } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   let { data }: { data: HostingData } = $props()

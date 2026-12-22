@@ -3,7 +3,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right'
   import GitBranch from '@lucide/svelte/icons/git-branch'
   import MessageSquare from '@lucide/svelte/icons/message-square'
-  import * as Dialog from '../ui/dialog'
+  import { Dialog } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   /**

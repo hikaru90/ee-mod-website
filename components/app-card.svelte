@@ -8,7 +8,7 @@
   import Globe from '@lucide/svelte/icons/globe'
   import Server from '@lucide/svelte/icons/server'
   import AppStatusDot from './app-status-dot.svelte'
-  import { Badge } from '../ui/badge'
+  import { Badge } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   /**

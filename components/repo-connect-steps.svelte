@@ -64,10 +64,10 @@
   import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
   import { onMount } from 'svelte'
   import GitHubAppConnect from './github-app-connect.svelte'
-  import { Badge } from '../ui/badge'
-  import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
-  import * as Select from '../ui/select'
-  import { Switch } from '../ui/switch'
+  import { Badge } from 'eigen-sdk/official/ui'
+  import { RadioGroup } from 'eigen-sdk/official/ui'
+  import { Select } from 'eigen-sdk/official/ui'
+  import { Switch } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
   import { appHost, appSlug, freeName } from '../apps/host'
   import { parseGitHubRepo } from '../github/repo-url'
@@ -770,16 +770,16 @@
 
     <div>
       <Heading level={3}>{m.website_connect_github_repo()}</Heading>
-      <RadioGroup class="mt-3 flex flex-wrap gap-5" bind:value={visibility}>
+      <RadioGroup.Root class="mt-3 flex flex-wrap gap-5" bind:value={visibility}>
         <div class="flex items-center gap-2">
-          <RadioGroupItem value="public" id="visibility-public" />
+          <RadioGroup.Item value="public" id="visibility-public" />
           <Label for="visibility-public">{m.website_repo_public_repository()}</Label>
         </div>
         <div class="flex items-center gap-2">
-          <RadioGroupItem value="private" id="visibility-private" />
+          <RadioGroup.Item value="private" id="visibility-private" />
           <Label for="visibility-private">{m.website_repo_private_repository()}</Label>
         </div>
-      </RadioGroup>
+      </RadioGroup.Root>
       <p class="mt-2 text-xs text-muted-foreground">
         {visibility === 'public' ? m.website_repo_public_hint() : m.website_repo_private_hint()}
       </p>
@@ -979,7 +979,7 @@
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-sm">{m.graph_drawer_kind()}</span>
-          <RadioGroup
+          <RadioGroup.Root
             class="flex flex-wrap gap-x-6 gap-y-2"
             value={kind}
             onValueChange={(v) => {
@@ -987,14 +987,14 @@
             }}
           >
             <div class="flex items-center gap-2">
-              <RadioGroupItem value="web" id="kind-web" />
+              <RadioGroup.Item value="web" id="kind-web" />
               <Label for="kind-web">{m.website_repo_kind_web()}</Label>
             </div>
             <div class="flex items-center gap-2">
-              <RadioGroupItem value="backend" id="kind-backend" />
+              <RadioGroup.Item value="backend" id="kind-backend" />
               <Label for="kind-backend">{m.website_repo_kind_backend()}</Label>
             </div>
-          </RadioGroup>
+          </RadioGroup.Root>
           <input type="hidden" name="kind" value={kind} />
         </div>
         {#if connected.auth === 'github_app'}

@@ -4,8 +4,8 @@
   import type { load } from './+page.server'
   import ExternalLink from '@lucide/svelte/icons/external-link'
   import HostAddresses from '../../../../components/host-addresses.svelte'
-  import * as Alert from '../../../../ui/alert'
-  import * as Card from '../../../../ui/card'
+  import { Alert } from 'eigen-sdk/official/ui'
+  import { Card } from 'eigen-sdk/official/ui'
   import { m } from '../../../../ui/m'
 
   let { data }: PageProps<typeof load> = $props()

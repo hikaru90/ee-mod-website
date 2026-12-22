@@ -16,8 +16,8 @@
    * picking repos without pasting links, and deploying on push.
    */
   import { Button, Input, Label } from 'eigen-sdk/official/ui'
-  import { Badge } from '../ui/badge'
-  import * as Card from '../ui/card'
+  import { Badge } from 'eigen-sdk/official/ui'
+  import { Card } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   let {

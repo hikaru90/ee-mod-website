@@ -29,7 +29,7 @@
 <script lang="ts">
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import type { PageErrorReport as ErrorReport } from 'eigen-sdk/official'
-  import * as Card from '../ui/card'
+  import { Card } from 'eigen-sdk/official/ui'
   import { m } from '../ui/m'
 
   let { usage, usageError }: { usage: AppUsageView | null; usageError: ErrorReport | null } =
