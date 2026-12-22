@@ -27,9 +27,6 @@
     navTestId="website-nav"
     tabTestId={(id) => `website-tab-${id}`}
   >
-    {#snippet info()}
-      <p>{m.website_info_blurb()}</p>
-    {/snippet}
     {#snippet actions()}
       {#if page.url.pathname === '/m/website'}
         <Button data-testid="add-app" onclick={() => (addOpen = true)}>
